@@ -99,37 +99,115 @@ fn migrations() -> Vec<Migration> {
     ]
 }
 
-/// The keychain entries live under one service name; the key names the secret.
-/// The Google Calendar refresh token, the Productive API token and the GitHub
-/// token live here.
+/// Every credential lives in the OS keychain under this service name: the
+/// Google Calendar refresh token, the Productive API token and the GitHub
+/// token.
 const KEYCHAIN_SERVICE: &str = "nl.linku.loops";
 
-#[tauri::command]
-fn secret_set(key: String, value: String) -> Result<(), String> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, &key)
-        .and_then(|entry| entry.set_password(&value))
-        .map_err(|e| e.to_string())
-}
+/// All of them share one keychain item, a JSON object keyed by secret name.
+/// macOS asks for the login password per item and per read, so one item read
+/// once per launch means one prompt per launch.
+const SECRETS_ENTRY: &str = "secrets";
 
-#[tauri::command]
-fn secret_get(key: String) -> Result<Option<String>, String> {
-    match keyring::Entry::new(KEYCHAIN_SERVICE, &key).and_then(|entry| entry.get_password()) {
+/// Each secret used to be its own keychain item. They are folded into the
+/// shared item the first time it is found missing.
+const LEGACY_SECRET_KEYS: [&str; 3] = ["google_refresh_token", "productive_token", "github_token"];
+
+type SecretMap = std::collections::HashMap<String, String>;
+
+/// The secrets as read from the keychain, kept for the life of the process.
+/// `None` until the first successful read; a failed or denied read leaves it
+/// `None` so the next call asks again.
+#[derive(Default)]
+struct Secrets(std::sync::Mutex<Option<SecretMap>>);
+
+fn keychain_read(key: &str) -> Result<Option<String>, String> {
+    match keyring::Entry::new(KEYCHAIN_SERVICE, key).and_then(|entry| entry.get_password()) {
         Ok(value) => Ok(Some(value)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(e) => Err(e.to_string()),
     }
 }
 
-#[tauri::command]
-fn secret_delete(key: String) -> Result<(), String> {
-    match keyring::Entry::new(KEYCHAIN_SERVICE, &key).and_then(|entry| entry.delete_credential()) {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(e.to_string()),
-    }
+fn keychain_write_all(secrets: &SecretMap) -> Result<(), String> {
+    let json = serde_json::to_string(secrets).map_err(|e| e.to_string())?;
+    keyring::Entry::new(KEYCHAIN_SERVICE, SECRETS_ENTRY)
+        .and_then(|entry| entry.set_password(&json))
+        .map_err(|e| e.to_string())
 }
 
-/// The menu-bar presence: an icon, and a count when something is actually hot.
-/// Zero shows nothing at all — the tray obeys the same rule as the sidebar.
+fn keychain_load_all() -> Result<SecretMap, String> {
+    if let Some(json) = keychain_read(SECRETS_ENTRY)? {
+        return serde_json::from_str(&json).map_err(|e| format!("unreadable keychain item: {e}"));
+    }
+
+    // No shared item yet: gather the old per-secret items into one. The item
+    // is written even when empty, so this runs once.
+    let mut secrets = SecretMap::new();
+    for key in LEGACY_SECRET_KEYS {
+        if let Some(value) = keychain_read(key)? {
+            secrets.insert(key.to_string(), value);
+        }
+    }
+    keychain_write_all(&secrets)?;
+
+    // The installed app shares this keychain service with dev builds, and an
+    // older install still reads the old items, so only a release build
+    // removes them.
+    #[cfg(not(debug_assertions))]
+    for key in secrets.keys() {
+        let _ = keyring::Entry::new(KEYCHAIN_SERVICE, key).and_then(|entry| entry.delete_credential());
+    }
+    Ok(secrets)
+}
+
+/// Runs `f` on the cached secrets, reading the keychain first if this is the
+/// first call. The lock is held across the read, so calls racing at launch
+/// wait for one prompt instead of raising one each.
+fn with_secrets<T>(
+    state: &Secrets,
+    f: impl FnOnce(&mut SecretMap) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut guard = state.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if guard.is_none() {
+        *guard = Some(keychain_load_all()?);
+    }
+    f(guard.as_mut().expect("loaded above"))
+}
+
+// `async` moves these off the main thread: a keychain prompt can sit open for
+// as long as the user likes and must not freeze the window behind it.
+
+#[tauri::command(async)]
+fn secret_set(state: tauri::State<'_, Secrets>, key: String, value: String) -> Result<(), String> {
+    with_secrets(&state, |secrets| {
+        let mut next = secrets.clone();
+        next.insert(key, value);
+        keychain_write_all(&next)?;
+        *secrets = next;
+        Ok(())
+    })
+}
+
+#[tauri::command(async)]
+fn secret_get(state: tauri::State<'_, Secrets>, key: String) -> Result<Option<String>, String> {
+    with_secrets(&state, |secrets| Ok(secrets.get(&key).cloned()))
+}
+
+#[tauri::command(async)]
+fn secret_delete(state: tauri::State<'_, Secrets>, key: String) -> Result<(), String> {
+    with_secrets(&state, |secrets| {
+        if !secrets.contains_key(&key) {
+            return Ok(());
+        }
+        let mut next = secrets.clone();
+        next.remove(&key);
+        keychain_write_all(&next)?;
+        *secrets = next;
+        Ok(())
+    })
+}
+
 #[tauri::command]
 fn set_tray_badge(app: tauri::AppHandle, count: u32) {
     if let Some(tray) = app.tray_by_id("loops") {
@@ -314,6 +392,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_oauth::init())
+        .manage(Secrets::default())
         .invoke_handler(tauri::generate_handler![
             set_tray_badge,
             secret_set,
