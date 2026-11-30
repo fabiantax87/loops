@@ -39,15 +39,24 @@ const CLIENTS: {
   /** The ones you run rather than only work for — the rail bands them apart. */
   leading?: boolean;
   projects: string[];
-  contacts: { name: string; project?: string; role?: string }[];
+  contacts: { name: string; project?: string; role?: string; email?: string }[];
 }[] = [
   {
     name: "Eastmoor",
     leading: true,
     projects: ["Eastmoor Corporate", "Eastmoor Ember"],
     contacts: [
-      { name: "Sanne de Vries", project: "Eastmoor Ember", role: "lead" },
-      { name: "Joost Bakker", project: "Eastmoor Corporate" },
+      {
+        name: "Sanne de Vries",
+        project: "Eastmoor Ember",
+        role: "lead",
+        email: "sanne.devries@eastmoor.example",
+      },
+      {
+        name: "Joost Bakker",
+        project: "Eastmoor Corporate",
+        email: "j.bakker@corporate.eastmoor.example",
+      },
       { name: "Wende Prins", role: "legal" },
     ],
   },
@@ -55,8 +64,18 @@ const CLIENTS: {
     name: "Kestrel",
     projects: ["Kestrel Projects", "Kestrel Frontend"],
     contacts: [
-      { name: "Bram Hendriks", project: "Kestrel Frontend", role: "dev" },
-      { name: "Marieke Jansen", project: "Kestrel Projects", role: "pm" },
+      {
+        name: "Bram Hendriks",
+        project: "Kestrel Frontend",
+        role: "dev",
+        email: "bram@kestrel.example",
+      },
+      {
+        name: "Marieke Jansen",
+        project: "Kestrel Projects",
+        role: "pm",
+        email: "marieke.jansen@kestrel.example",
+      },
       { name: "John Verhoeven", project: "Kestrel Projects" },
     ],
   },
@@ -64,7 +83,14 @@ const CLIENTS: {
     name: "Meridian Health",
     leading: true,
     projects: ["Portal rebuild"],
-    contacts: [{ name: "Marco Ricci", project: "Portal rebuild", role: "lead" }],
+    contacts: [
+      {
+        name: "Marco Ricci",
+        project: "Portal rebuild",
+        role: "lead",
+        email: "marco.ricci@digital-services.meridianhealth.example",
+      },
+    ],
   },
   {
     name: "Studio Ravel",
@@ -74,7 +100,7 @@ const CLIENTS: {
   {
     name: "Northlight",
     projects: [],
-    contacts: [{ name: "Ida Sørensen" }],
+    contacts: [{ name: "Ida Sørensen", email: "ida@northlight.example" }],
   },
 ];
 
@@ -314,12 +340,13 @@ export async function seed(db: SqlDriver, clock: Clock): Promise<void> {
     }
     for (const person of spec.contacts) {
       const { lastInsertId } = await db.execute(
-        "INSERT INTO contacts (client_id, project_id, name, role, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO contacts (client_id, project_id, name, role, email, created_at) VALUES (?, ?, ?, ?, ?, ?)",
         [
           clientId,
           person.project ? (projectIds.get(person.project) ?? null) : null,
           person.name,
           person.role ?? null,
+          person.email ?? null,
           at(90),
         ],
       );

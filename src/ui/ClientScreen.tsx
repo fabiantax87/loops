@@ -1,5 +1,5 @@
 import { Sheet } from "./Sheet";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   clients as clientRepo,
   contacts as contactRepo,
@@ -14,9 +14,9 @@ import type { Client, Contact, ItemKind, Project } from "../domain/types";
 import type { Tone } from "../domain/today";
 import { useClock } from "../lib/ClockContext";
 import { useSnapshot, useStore } from "../state/store";
-import { openExternal } from "./notes";
-import { BandLabel, Fact, RowMenu } from "./primitives";
-import { CriticalRow, IdeaRow, TodoRow, WaitingRow } from "./rows";
+import { openCompose, openExternal } from "./notes";
+import { BandLabel, Fact, InlineVerb, RowMenu } from "./primitives";
+import { CriticalRow, IdeaRow, Popover, TodoRow, WaitingRow } from "./rows";
 
 /** Loose on purpose: something@somewhere.tld, and nothing stricter. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -70,6 +70,8 @@ export function ClientScreen({
   const client = clientById(snapshot, clientId);
   const [addingContact, setAddingContact] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
+  const [openContact, setOpenContact] = useState<number | null>(null);
+  const closeContact = useCallback(() => setOpenContact(null), []);
   const [addingProject, setAddingProject] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [editingClient, setEditingClient] = useState(false);
@@ -180,6 +182,7 @@ export function ClientScreen({
             )}
             {model.contacts.map((person) => {
               const project = projectById(snapshot, person.projectId);
+              const email = person.email;
               const detail = [
                 project ? shortProjectName(project, snapshot) : null,
                 person.role,
@@ -187,32 +190,52 @@ export function ClientScreen({
                 .filter(Boolean)
                 .join(" · ");
               return (
-                <div key={person.id} className="group flex items-baseline gap-2.5">
-                  <span className="flex-1 truncate text-base text-text">{person.name}</span>
-                  {detail && <span className="fact text-[11px] text-faint">{detail}</span>}
-                  {person.email && (
-                    <button
-                      type="button"
-                      onClick={() => openExternal(`mailto:${person.email}`)}
-                      className="fact truncate text-[11px] text-green underline decoration-[#2c5546] underline-offset-2 transition-colors hover:text-green-hover"
-                    >
-                      {person.email}
-                    </button>
-                  )}
+                <div key={person.id} className="relative flex">
                   <button
                     type="button"
-                    onClick={() => setEditingContact(person)}
-                    className="fact text-[11px] text-transparent transition-colors group-hover:text-faint hover:!text-soft"
+                    aria-expanded={openContact === person.id}
+                    onClick={() => setOpenContact(openContact === person.id ? null : person.id)}
+                    className={`max-w-full truncate text-left text-base transition-colors hover:text-text ${
+                      openContact === person.id ? "text-text" : "text-soft"
+                    }`}
                   >
-                    edit
+                    {person.name}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => act((db) => contactRepo.remove(db, person.id))}
-                    className="fact text-[11px] text-transparent transition-colors group-hover:text-faint hover:!text-soft"
-                  >
-                    remove
-                  </button>
+                  <Popover open={openContact === person.id} onClose={closeContact}>
+                    <div className="flex flex-col gap-3 px-1 py-1">
+                      <div className="flex flex-col gap-1">
+                        <span className="text-base text-text">{person.name}</span>
+                        {detail && <span className="fact text-[11px] text-faint">{detail}</span>}
+                      </div>
+                      {email && (
+                        <button
+                          type="button"
+                          onClick={() => openCompose(email)}
+                          className="fact self-start text-left text-[12px] break-all text-green underline decoration-[#2c5546] underline-offset-2 transition-colors hover:text-green-hover"
+                        >
+                          {email}
+                        </button>
+                      )}
+                      <div className="flex gap-2 pt-1">
+                        <InlineVerb
+                          onClick={() => {
+                            closeContact();
+                            setEditingContact(person);
+                          }}
+                        >
+                          Edit
+                        </InlineVerb>
+                        <InlineVerb
+                          onClick={() => {
+                            closeContact();
+                            void act((db) => contactRepo.remove(db, person.id));
+                          }}
+                        >
+                          Remove
+                        </InlineVerb>
+                      </div>
+                    </div>
+                  </Popover>
                 </div>
               );
             })}

@@ -19,6 +19,12 @@ export function openExternal(url: string) {
   }
 }
 
+/** Mail is written in Gmail, so an address opens a compose window in the
+    browser rather than whatever the system has down for mailto:. */
+export function openCompose(email: string) {
+  openExternal(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}`);
+}
+
 const URL_PATTERN = /((?:https?:\/\/|www\.)[^\s<>"']+)/g;
 
 /** Trailing punctuation reads as prose, not as part of the address. */

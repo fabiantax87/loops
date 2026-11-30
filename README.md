@@ -119,7 +119,9 @@ anything new should look.
   is the quiet screen; with no clients yet, the welcome screen.
 - **Client page**: the name, projects with open counts and tone dots beside
   contacts, then tabs: Todos / Waiting on them / Ideas, plus Pull requests
-  once a project has a repository. The open tab has one add button, which
+  once a project has a repository. A contact is only a name; clicking it
+  opens a popover with the project, role and email, and the edit and remove
+  buttons. The open tab has one add button, which
   opens capture pre-routed to this client.
 - **Calendar**: day (home), work week and month. Meetings are read-only;
   timed todos and check-ins sit on the hour grid (drag to move, drag the
