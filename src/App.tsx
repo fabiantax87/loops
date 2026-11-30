@@ -104,7 +104,7 @@ function Workspace() {
           {loading ? null : screen.name === "today" ? (
             <TodayScreen go={setScreen} onNewClient={() => setNaming(true)} />
           ) : screen.name === "calendar" ? (
-            <CalendarScreen key={connectionsEpoch} onOpenSettings={() => setSettings(true)} />
+            <CalendarScreen key={connectionsEpoch} />
           ) : screen.name === "client" ? (
             <ClientScreen
               clientId={screen.clientId}

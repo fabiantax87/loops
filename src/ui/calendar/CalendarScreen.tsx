@@ -11,18 +11,10 @@ import {
 } from "../../domain/calendar";
 import { showsStrip } from "../../domain/capacity";
 import { useClock } from "../../lib/ClockContext";
-import {
-  type Day,
-  type Instant,
-  addDays,
-  addMonths,
-  daysAgo,
-  today,
-} from "../../lib/time";
-import { type SyncPhase, useCalendar } from "../../state/calendarSync";
+import { type Day, addDays, addMonths, today } from "../../lib/time";
+import { useCalendar } from "../../state/calendarSync";
 import { useProductive } from "../../state/productiveSync";
 import { useSnapshot, useStore } from "../../state/store";
-import type { Clock } from "../../lib/clock";
 import { BookingDetail, CapacityStrip, DayTotalDetail } from "./Capacity";
 import { AllDayShelf } from "./DayView";
 import {
@@ -56,41 +48,7 @@ function step(view: CalendarView, anchor: Day, direction: 1 | -1): Day {
   return addMonths(anchor, direction);
 }
 
-/** "synced 4 min ago" — the footer's honesty about how fresh Google's half is. */
-function agoLabel(instant: Instant, clock: Clock): string {
-  const minutes = Math.max(
-    0,
-    Math.round((clock.now().getTime() - new Date(instant).getTime()) / 60_000),
-  );
-  if (minutes < 1) return "synced just now";
-  if (minutes < 60) return `synced ${minutes} min ago`;
-  const days = daysAgo(instant, clock);
-  if (days === 0) return `synced ${Math.round(minutes / 60)} h ago`;
-  return days === 1 ? "synced yesterday" : `synced ${days} days ago`;
-}
-
-/** "Sat" · "14 Sep" — when the bookings stopped being trustworthy. */
-function sinceLabel(instant: Instant, clock: Clock): string {
-  const days = daysAgo(instant, clock);
-  const at = new Date(instant);
-  if (days === 0) return "today";
-  if (days < 7) return new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(at);
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(at);
-}
-
-/** The footer's status words, shared by both connections. */
-function phaseLabel(
-  phase: SyncPhase,
-  lastSync: Instant | null,
-  clock: Clock,
-  service: string,
-): string {
-  if (phase === "syncing") return "syncing…";
-  if (phase === "error") return `couldn't reach ${service}`;
-  return lastSync ? agoLabel(lastSync, clock) : "";
-}
-
-export function CalendarScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
+export function CalendarScreen() {
   const snapshot = useSnapshot();
   const clock = useClock();
   const { db } = useStore();
@@ -296,96 +254,6 @@ export function CalendarScreen({ onOpenSettings }: { onOpenSettings: () => void 
       )}
 
       {model.view === "month" && <MonthView weeks={model.weeks} onOpenDay={openDay} />}
-
-      <footer className="flex flex-col gap-2 border-t border-hairline pt-4">
-        <div className="flex items-center gap-2.5">
-          <span className="label w-[112px] text-[10px] tracking-[.14em] text-faint">
-            Google Calendar
-          </span>
-          {!connection.available ? (
-            <span className="fact text-[11px] text-faint">demo data</span>
-          ) : connection.phase === "disconnected" ? (
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="fact text-[11px] text-green transition-colors hover:text-green-hover"
-            >
-              connect…
-            </button>
-          ) : (
-            <>
-              <span className="fact text-[11px] text-muted">
-                {connection.email ?? "connected"}
-                {(() => {
-                  const status = phaseLabel(connection.phase, connection.lastSync, clock, "Google");
-                  return status ? ` · ${status}` : "";
-                })()}
-              </span>
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="fact text-[11px] text-faint transition-colors hover:text-text"
-              >
-                settings
-              </button>
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-2.5">
-          <span className="label w-[112px] text-[10px] tracking-[.14em] text-faint">
-            Productive
-          </span>
-          {!productive.available ? (
-            <span className="fact text-[11px] text-faint">demo data</span>
-          ) : productive.phase === "disconnected" ? (
-            productive.wasConnected ? (
-              <>
-                <span className="fact text-[11px] text-amber">
-                  Disconnected · bookings hidden since{" "}
-                  {sinceLabel(productive.lastSync as Instant, clock)}
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="fact text-[11px] text-green transition-colors hover:text-green-hover"
-                >
-                  Reconnect
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="fact text-[11px] text-green transition-colors hover:text-green-hover"
-              >
-                connect…
-              </button>
-            )
-          ) : (
-            <>
-              <span className="fact text-[11px] text-muted">
-                {productive.orgName ?? "connected"}
-                {(() => {
-                  const status = phaseLabel(
-                    productive.phase,
-                    productive.lastSync,
-                    clock,
-                    "Productive",
-                  );
-                  return status ? ` · ${status}` : "";
-                })()}
-              </span>
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="fact text-[11px] text-faint transition-colors hover:text-text"
-              >
-                settings
-              </button>
-            </>
-          )}
-        </div>
-      </footer>
 
       {opened && <MeetingDetail meeting={opened} onClose={() => setOpened(null)} />}
       {viewing && (
