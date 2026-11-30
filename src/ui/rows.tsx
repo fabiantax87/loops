@@ -233,7 +233,6 @@ export function ReschedulePopover({
         />
         <PopoverOption
           label="Turn it into an idea"
-          hint="drops the date"
           dim
           onClick={() => {
             onClose();
@@ -277,7 +276,6 @@ export function TheyRepliedPopover({
           </span>
           <PopoverOption
             label="That settles it"
-            hint="closes the waiting-on"
             onClick={() => {
               onClose();
               void act((db, c) => items.settled(db, c, item.id)).then(afterAct);
@@ -285,7 +283,6 @@ export function TheyRepliedPopover({
           />
           <PopoverOption
             label="Now it's my move"
-            hint="becomes a todo"
             onClick={() => setMyMove(true)}
           />
         </div>
@@ -302,7 +299,7 @@ export function TheyRepliedPopover({
             }}
           />
           <span className="fact text-[11px] text-faint">
-            ⏎ make it a todo · add a time if it matters · esc keep waiting
+            ⏎ make it a todo · esc keep waiting
           </span>
         </div>
       )}

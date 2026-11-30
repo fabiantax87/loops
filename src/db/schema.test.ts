@@ -156,7 +156,7 @@ describe("moving an item", () => {
 
   it("changes client and project, and leaves the contact behind", async () => {
     const from = await client("Ravel");
-    const to = await client("Eurotransplant");
+    const to = await client("Eastmoor");
     const project = await projects.create(db, clock, to, "Portal");
     const person = await contacts.create(db, clock, {
       clientId: from,

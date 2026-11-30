@@ -1,4 +1,4 @@
-import { buildToday, restingIdeasLine, restingWaitingLine } from "../domain/today";
+import { buildToday } from "../domain/today";
 import { useClock } from "../lib/ClockContext";
 import { useSnapshot } from "../state/store";
 import { Band, BandLabel } from "./primitives";
@@ -11,6 +11,7 @@ import type { Screen } from "./navigation";
  * The morning read. Bands run top to bottom in order of how much they want
  * from you — critical, due today, time to chase — and each disappears when it
  * is empty. Only a day with nothing dated anywhere surfaces ideas instead.
+ * The header is the date alone: no written headline, no footers.
  */
 export function TodayScreen({
   go,
@@ -26,24 +27,11 @@ export function TodayScreen({
   if (model.mode === "welcome") return <WelcomeScreen onNewClient={onNewClient} />;
   if (model.mode === "quiet") return <QuietScreen />;
 
-  const waitingFooter = restingWaitingLine(model.waitingResting);
-  const ideasFooter = restingIdeasLine(model.ideasResting, model.mode === "ideas");
-
   if (model.mode === "ideas") {
     return (
       <div className="flex w-[720px] flex-col gap-[60px] pt-[104px] pb-20">
-        <header className="flex flex-col gap-4">
+        <header className="-mb-8 flex flex-col gap-4">
           <span className="label text-faint">{model.date}</span>
-          <p className="m-0 text-[30px] leading-[1.5] tracking-[-.012em] text-text">
-            No deadlines, nobody waiting.
-          </p>
-          <p className="m-0 max-w-[540px] text-[17px] leading-relaxed text-pretty text-muted">
-            Everything dated is either done or still in the future. Here{" "}
-            {model.ideas.length === 1
-              ? "is the oldest thing"
-              : `are the ${model.ideas.length === 3 ? "three" : "two"} oldest things`}{" "}
-            you once thought were worth doing.
-          </p>
         </header>
 
         <section className="flex flex-col gap-1.5">
@@ -58,11 +46,6 @@ export function TodayScreen({
               onOpen={() => go({ name: "client", clientId: row.item.clientId })}
             />
           ))}
-          {ideasFooter && (
-            <span className="fact pt-3.5 text-[11px] leading-[1.7] text-faint">
-              {ideasFooter}
-            </span>
-          )}
         </section>
       </div>
     );
@@ -70,12 +53,8 @@ export function TodayScreen({
 
   return (
     <div className="flex w-[720px] flex-col gap-[54px] pt-14 pb-16">
-      <header className="flex flex-col gap-3.5">
+      <header className="-mb-[26px] flex flex-col gap-3.5">
         <span className="label text-faint">{model.date}</span>
-        <p className="m-0 text-[27px] leading-[1.5] tracking-[-.01em] text-pretty text-text">
-          {model.headline.lead}{" "}
-          {model.headline.tail && <span className="text-muted">{model.headline.tail}</span>}
-        </p>
       </header>
 
       {model.critical.length > 0 && (
@@ -114,11 +93,6 @@ export function TodayScreen({
               onOpen={() => go({ name: "client", clientId: row.item.clientId })}
             />
           ))}
-          {waitingFooter && (
-            <span className="fact pt-3 text-[11px] leading-[1.7] text-faint">
-              {waitingFooter}
-            </span>
-          )}
         </section>
       )}
 
@@ -136,18 +110,6 @@ export function TodayScreen({
             />
           ))}
         </section>
-      )}
-
-      {((model.ideas.length === 0 && ideasFooter) ||
-        (model.chase.length === 0 && waitingFooter)) && (
-        <div className="flex flex-col gap-1.5 border-t border-hairline pt-2">
-          {model.chase.length === 0 && waitingFooter && (
-            <span className="fact text-[11px] leading-[1.7] text-faint">{waitingFooter}</span>
-          )}
-          {model.ideas.length === 0 && ideasFooter && (
-            <span className="fact text-[11px] leading-[1.7] text-faint">{ideasFooter}</span>
-          )}
-        </div>
       )}
     </div>
   );

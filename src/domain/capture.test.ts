@@ -23,19 +23,19 @@ function contact(clientId: number, name: string, projectId: number | null = null
 }
 
 function world(): Snapshot {
-  const euro = client("Eurotransplant");
-  const klok = client("Klokgroep");
+  const euro = client("Eastmoor");
+  const klok = client("Kestrel");
   const ravel = client("Studio Ravel");
-  const etrl = project(euro.id, "Eurotransplant ETRL");
-  const corporate = project(euro.id, "Eurotransplant Corporate");
-  const frontend = project(klok.id, "Klokgroep Frontend");
+  const ember = project(euro.id, "Eastmoor Ember");
+  const corporate = project(euro.id, "Eastmoor Corporate");
+  const frontend = project(klok.id, "Kestrel Frontend");
   const rebrand = project(ravel.id, "Ravel Rebrand");
   return {
     ...emptySnapshot,
     clients: [euro, klok, ravel],
-    projects: [etrl, corporate, frontend, rebrand],
+    projects: [ember, corporate, frontend, rebrand],
     contacts: [
-      contact(euro.id, "Sanne de Vries", etrl.id),
+      contact(euro.id, "Sanne de Vries", ember.id),
       contact(klok.id, "Bram Hendriks", frontend.id),
       contact(klok.id, "John Verhoeven"),
       contact(ravel.id, "John Aalders", rebrand.id),
@@ -101,17 +101,17 @@ describe("times in a sentence", () => {
 describe("routing by name", () => {
   it("files a contact's name under their client and project", () => {
     const guess = parseCapture("send Sanne the data-sharing agreement", world(), clock);
-    expect(guess.client?.name).toBe("Eurotransplant");
+    expect(guess.client?.name).toBe("Eastmoor");
     expect(guess.clientVia).toBe("Sanne de Vries");
-    expect(guess.project?.name).toBe("Eurotransplant ETRL");
+    expect(guess.project?.name).toBe("Eastmoor Ember");
     expect(guess.contact?.name).toBe("Sanne de Vries");
     expect(guess.ambiguous).toBeNull();
   });
 
   it("a client named outright needs no contact", () => {
-    const guess = parseCapture("klokgroep frontend deploy is broken", world(), clock);
-    expect(guess.client?.name).toBe("Klokgroep");
-    expect(guess.project?.name).toBe("Klokgroep Frontend");
+    const guess = parseCapture("kestrel frontend deploy is broken", world(), clock);
+    expect(guess.client?.name).toBe("Kestrel");
+    expect(guess.project?.name).toBe("Kestrel Frontend");
   });
 
   it("asks which John rather than guessing", () => {
@@ -119,7 +119,7 @@ describe("routing by name", () => {
     expect(guess.client).toBeNull();
     expect(guess.ambiguous?.name).toBe("john");
     expect(guess.ambiguous?.candidates.map((c) => c.client.name).sort()).toEqual([
-      "Klokgroep",
+      "Kestrel",
       "Studio Ravel",
     ]);
   });
@@ -132,9 +132,9 @@ describe("routing by name", () => {
   });
 
   it("naming the company settles which John", () => {
-    const guess = parseCapture("get John at Klokgroep the wireframes", world(), clock);
+    const guess = parseCapture("get John at Kestrel the wireframes", world(), clock);
     expect(guess.ambiguous).toBeNull();
-    expect(guess.client?.name).toBe("Klokgroep");
+    expect(guess.client?.name).toBe("Kestrel");
   });
 
   it("remembers a word only one client's items ever used", () => {
@@ -165,9 +165,9 @@ describe("routing by name", () => {
       pullKey: null,
     };
     const guess = parseCapture("ask about the staging window", { ...snapshot, items: [item] }, clock);
-    expect(guess.client?.name).toBe("Eurotransplant");
+    expect(guess.client?.name).toBe("Eastmoor");
     expect(guess.clientVia).toBe("staging");
-    expect(guess.project?.name).toBe("Eurotransplant ETRL");
+    expect(guess.project?.name).toBe("Eastmoor Ember");
   });
 });
 

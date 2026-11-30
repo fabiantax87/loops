@@ -89,7 +89,7 @@ export function ConnectSheet({
   );
 }
 
-/** Account, calendars, sync — the small panel behind the footer's word. */
+/** Account, calendars, sync — the sheet Settings opens once Google is connected. */
 export function CalendarSettingsSheet({
   connection,
   onClose,

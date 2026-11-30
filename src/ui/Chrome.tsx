@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 
 /**
  * The window's own title bar. Tauri hides the native one and overlays the
- * traffic lights, so the space to their right is ours — and all it says is how
- * to capture something.
+ * traffic lights, so the space to their right is ours: how to capture something,
+ * and whatever the caller passes in (the update status).
  */
 export function TitleBar({
   children,

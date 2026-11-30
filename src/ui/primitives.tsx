@@ -44,24 +44,6 @@ export function InlineVerb({
   );
 }
 
-export function PrimaryButton({
-  onClick,
-  children,
-}: {
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="rounded-lg bg-green px-[18px] py-2.5 text-sm text-ink transition-colors hover:bg-green-hover"
-    >
-      {children}
-    </button>
-  );
-}
-
 /** The app draws its own controls, so the native chevron goes and ⌄ stands in. */
 export function Select({
   value,
@@ -108,7 +90,7 @@ export interface MenuItem {
 }
 
 /**
- * The "⋯" every row carries. Everything a loop can become lives in here, which
+ * The "⋯" every row carries. Everything an item can become lives in here, which
  * is what lets the row itself stay a sentence.
  */
 export function RowMenu({ items, label = "⋯" }: { items: MenuItem[]; label?: string }) {
@@ -225,33 +207,6 @@ export function Row({
       {verb}
       {menu}
     </div>
-  );
-}
-
-/**
- * A hover note. Used where a number stands in for a sentence — the number is
- * what you scan, the sentence is what you actually needed.
- */
-export function Tooltip({
-  note,
-  children,
-  align = "right",
-}: {
-  note: string;
-  children: ReactNode;
-  align?: "left" | "right";
-}) {
-  return (
-    <span className="group relative flex items-center">
-      {children}
-      <span
-        className={`pointer-events-none absolute bottom-full z-40 mb-2 w-64 rounded-lg border border-frame bg-chrome px-3 py-2.5 text-[13px] leading-[1.5] text-soft opacity-0 shadow-[0_18px_50px_rgba(0,0,0,.65)] transition-opacity group-hover:opacity-100 ${
-          align === "right" ? "right-0" : "left-0"
-        }`}
-      >
-        {note}
-      </span>
-    </span>
   );
 }
 

@@ -6,7 +6,7 @@
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
-/* The palette from the design canvas. Three colours carry meaning and nothing
+/* The palette. Three colours carry meaning and nothing
    else may borrow them:
      red   — a todo past its deadline. Only that.
      amber — a check-in that has arrived: someone to chase.
@@ -32,11 +32,7 @@
   --color-faint: #626b67;
   --color-sleeping: #6d7571;     /* a client with nothing to say */
 
-  /* The twelve-week strip: a healthy bar, a wobbling one, and the empty track. */
-  --color-bar: #3f4a45;
-  --color-bar-mid: #6f6242;
-  --color-bar-off: #212624;
-  --color-track: #262b29;
+  --color-bar: #3f4a45;         /* the archive's outcome verb */
 
   --color-green: #35a97f;
   --color-green-hover: #4bbf93;
@@ -107,7 +103,7 @@ textarea,
   text-transform: uppercase;
 }
 
-/* Mono for facts about time — "2 days late", "9 days silent". */
+/* Mono for facts about time — "2 days late", "open 9 days". */
 @utility fact {
   font-family: var(--font-mono);
   font-size: 12px;

@@ -82,8 +82,6 @@ if (n > 0 && !reset) {
 
 if (reset && n > 0) {
   // Everything hangs off clients, so removing them takes the rest with it.
-  // Deleting the history tables directly would be refused — they are
-  // append-only, and only a cascade from a departing parent may clear them.
   await driver.execute("DELETE FROM clients");
   await driver.execute("DELETE FROM app_meta");
   // The borrowed-data caches hang off nothing, so they go by name.

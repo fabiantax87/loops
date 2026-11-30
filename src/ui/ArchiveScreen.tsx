@@ -5,7 +5,7 @@ import { useSnapshot } from "../state/store";
 
 /**
  * Everything finished, closed, or decided against — grouped like a diary,
- * newest first, filterable by client. Nothing here is waiting on you.
+ * newest first, filterable by client.
  */
 export function ArchiveScreen() {
   const snapshot = useSnapshot();
@@ -19,10 +19,6 @@ export function ArchiveScreen() {
     <div className="flex w-[720px] flex-col gap-12 pt-14 pb-[72px]">
       <header className="flex flex-col gap-3.5">
         <span className="label text-faint">Archive</span>
-        <p className="m-0 text-[27px] leading-[1.5] tracking-[-.01em] text-pretty text-text">
-          Everything you finished, closed, or decided against.{" "}
-          <span className="text-muted">Nothing here is waiting on you.</span>
-        </p>
         {clients.length > 1 && (
           <div className="flex flex-wrap items-center gap-3.5 pt-1.5">
             <FilterChip
@@ -74,9 +70,6 @@ export function ArchiveScreen() {
               ))}
             </section>
           ))}
-          {model.footer && (
-            <span className="fact text-[11px] leading-[1.7] text-faint">{model.footer}</span>
-          )}
         </div>
       )}
     </div>

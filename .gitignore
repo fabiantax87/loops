@@ -12,7 +12,7 @@ dist
 dist-ssr
 *.local
 
-# Personal design notes, not part of the app
+# Personal notes, not published
 docs/
 
 # Tauri build artifacts

@@ -7,7 +7,7 @@ import { Disconnected, META_LAST_SYNC, credentials, forgetToken } from "./auth";
 
 /**
  * One sync: fetch the window of bookings and replace the cache for it. A
- * rejected token is forgotten on the spot, so the footer can say the
+ * rejected token is forgotten on the spot, so Settings can say the
  * bookings are hidden rather than quietly showing stale ones.
  */
 export async function syncWindow(

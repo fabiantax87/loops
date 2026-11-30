@@ -23,9 +23,9 @@ import type { Snapshot } from "./snapshot";
 let db: SqlDriver;
 let clock: ManualClock;
 let euro: number;
-let etrl: number;
+let ember: number;
 
-/** Thursday 3 September 2026, 09:00 local — the day the design was drawn for. */
+/** Thursday 3 September 2026, 09:00 local. */
 function morning(): ManualClock {
   return new ManualClock(new Date(2026, 8, 3, 9, 0));
 }
@@ -38,8 +38,8 @@ async function snapshot(): Promise<Snapshot> {
 beforeEach(async () => {
   db = await createTestDb();
   clock = morning();
-  euro = await clients.create(db, clock, "Eurotransplant");
-  etrl = await projects.create(db, clock, euro, "Eurotransplant ETRL");
+  euro = await clients.create(db, clock, "Eastmoor");
+  ember = await projects.create(db, clock, euro, "Eastmoor Ember");
 });
 
 async function todo(title: string, deadline: string, extra: Partial<Parameters<typeof items.create>[2]> = {}) {
@@ -55,13 +55,13 @@ async function todo(title: string, deadline: string, extra: Partial<Parameters<t
 describe("critical todos", () => {
   it("goes critical the day after the deadline, not on it", async () => {
     await todo("Due today", today(clock));
-    await todo("Slipped", addDays(today(clock), -3), { projectId: etrl });
+    await todo("Slipped", addDays(today(clock), -3), { projectId: ember });
 
     const critical = criticalTodos(await snapshot(), clock);
     expect(critical.map((r) => r.item.title)).toEqual(["Slipped"]);
     expect(critical[0].fact.tone).toBe("red");
     expect(critical[0].fact.text).toContain("3 days ago");
-    expect(critical[0].where).toBe("Eurotransplant · Eurotransplant ETRL");
+    expect(critical[0].where).toBe("Eastmoor · Eastmoor Ember");
   });
 
   it("stays critical until done or rescheduled", async () => {
@@ -230,7 +230,6 @@ describe("ideas of the day", () => {
     const model = buildToday(await snapshot(), clock);
     expect(model.mode).toBe("work");
     expect(model.ideas).toHaveLength(0);
-    expect(model.ideasResting).toBe(1);
   });
 
   it("surfaces at most three on an empty day, oldest first, started ones ahead", async () => {
@@ -248,7 +247,6 @@ describe("ideas of the day", () => {
       "July thought",
     ]);
     expect(model.ideas[0].wasInProgress).toBe(true);
-    expect(model.ideasResting).toBe(2);
   });
 
   it("keeps the morning's choice when one is picked up or a deadline appears", async () => {
@@ -294,27 +292,5 @@ describe("the day's shape", () => {
     await todo("Future", addDays(today(clock), 5));
     const model = buildToday(await snapshot(), clock);
     expect(model.mode).toBe("quiet");
-  });
-
-  it("writes the header in sentences", async () => {
-    await todo("Slipped", addDays(today(clock), -1));
-    await todo("Today", today(clock));
-    const sanne = await contacts.create(db, clock, {
-      clientId: euro,
-      name: "Sanne de Vries",
-    });
-    await items.create(db, clock, {
-      clientId: euro,
-      contactId: sanne,
-      kind: "waiting",
-      title: "Sanne on the staging approval",
-      checkinOn: today(clock),
-    });
-
-    const model = buildToday(await snapshot(), clock);
-    expect(model.headline.lead).toBe(
-      "One deadline went past. One more lands today. Sanne still hasn't come back to you.",
-    );
-    expect(model.headline.tail).toBe("Nothing else needs you.");
   });
 });

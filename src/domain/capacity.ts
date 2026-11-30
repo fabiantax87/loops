@@ -34,7 +34,7 @@ export function bookingsOn(bookings: Booking[], day: Day): Booking[] {
 }
 
 /**
- * "BHIC · Frontend" — the booking's own line: the company, then the budget the
+ * "Bexley · Frontend" — the booking's own line: the company, then the budget the
  * hours are against (the project's name when the budget is unknown).
  */
 export function bookingLabel(booking: Booking): string {
@@ -123,64 +123,4 @@ export function totalLabel(capacity: DayCapacity): string {
   const total = hoursLabel(capacity.totalMinutes);
   if (capacity.overMinutes > 0) return `${total} · ${hoursLabel(capacity.overMinutes)} over`;
   return `${total} of ${DAY_CAPACITY_MINUTES / 60}`;
-}
-
-const HOUR_WORDS = [
-  "zero",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-  "eleven",
-  "twelve",
-];
-
-/**
- * A length as it would be said: "six hours", "an hour and a half", "forty-five
- * minutes". Anything that doesn't fall on a quarter goes back to the label.
- */
-export function durationWords(minutes: number): string {
-  if (minutes <= 0) return "nothing";
-  if (minutes < 60) {
-    if (minutes === 15) return "a quarter of an hour";
-    if (minutes === 30) return "half an hour";
-    if (minutes === 45) return "three quarters of an hour";
-    return `${MINUTE_WORDS[minutes] ?? minutes} minutes`;
-  }
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  const hours = HOUR_WORDS[h] ?? String(h);
-  if (m === 0) return h === 1 ? "an hour" : `${hours} hours`;
-  if (h === 1) {
-    if (m === 30) return "an hour and a half";
-    if (m === 15) return "an hour and a quarter";
-    if (m === 45) return "an hour and three quarters";
-  } else {
-    if (m === 30) return `${hours} and a half hours`;
-    if (m === 15) return `${hours} and a quarter hours`;
-    if (m === 45) return `${hours} and three quarter hours`;
-  }
-  return hoursLabel(minutes);
-}
-
-const MINUTE_WORDS: Record<number, string> = {
-  5: "five",
-  10: "ten",
-  20: "twenty",
-  25: "twenty-five",
-  35: "thirty-five",
-  40: "forty",
-  50: "fifty",
-  55: "fifty-five",
-};
-
-/** Sentence-leading: "Forty-five minutes to spare." */
-export function capitalise(words: string): string {
-  return words[0].toUpperCase() + words.slice(1);
 }

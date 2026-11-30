@@ -97,7 +97,7 @@ export function NewClientSheet({
               className="w-full border-b border-outline-hover bg-transparent pb-2.5 text-2xl text-text outline-none placeholder:text-faint"
             />
             <span className="fact pt-1.5 text-[11px] text-faint">
-              ⏎ continue · you can add the rest whenever
+              ⏎ continue
             </span>
           </>
         ) : (
@@ -194,9 +194,6 @@ export function NewClientSheet({
             >
               Save client
             </button>
-            <span className="fact text-[11px] leading-snug text-faint">
-              names are unique per client, so two clients can each have a John
-            </span>
           </div>
         </>
       )}

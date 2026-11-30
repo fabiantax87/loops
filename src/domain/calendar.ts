@@ -13,14 +13,12 @@ import {
   today,
   weekdays,
 } from "../lib/time";
-import { type Summary, daySummary, monthSummary, weekSummary, cellProjects } from "./calendarSummary";
 import { type Booking, type DayCapacity, bookingsOn, dayCapacity } from "./capacity";
 import { attribution, openItems, type Snapshot } from "./snapshot";
 import type { Item } from "./types";
 import { countOf } from "./words";
 
 export type { Booking, DayCapacity } from "./capacity";
-export type { Summary } from "./calendarSummary";
 
 /**
  * The calendar puts two different worlds on one grid: the app's own items
@@ -64,7 +62,7 @@ export interface TaskEntry {
   kind: "task" | "checkin";
   /** Its day is behind us and it is still open — the only red on the grid. */
   late: boolean;
-  /** "Eurotransplant · Corporate · Sanne de Vries" */
+  /** "Eastmoor · Corporate · Sanne de Vries" */
   where: string;
   /**
    * The same line without the client. Project names tend to carry the client
@@ -132,8 +130,6 @@ export interface MonthCell {
 export interface CalendarHeader {
   /** "Monday 14 September" · "14 – 20 September" · "September 2026" */
   rangeLabel: string;
-  /** The range as a sentence, under the label. */
-  summary: Summary;
 }
 
 /** Where the calendar's borrowed data comes from, and whether it can be trusted. */
@@ -500,7 +496,6 @@ export function buildCalendar(
       view,
       anchor,
       rangeLabel: dayLabel(anchor),
-      summary: daySummary(entries, capacity, anchor === now),
       entries,
       capacity,
       startHour,
@@ -529,7 +524,6 @@ export function buildCalendar(
       view,
       anchor,
       rangeLabel: weekLabel(anchor),
-      summary: weekSummary(days, bookingsSynced),
       days,
       startHour,
       endHour,
@@ -561,7 +555,6 @@ export function buildCalendar(
     view,
     anchor,
     rangeLabel: monthLabel(anchor),
-    summary: monthSummary(weeks.flat(), bookingsSynced),
     weeks,
   };
 }
@@ -586,4 +579,9 @@ export function pillLabel(pill: WeekPill, options: { dueToday?: boolean } = {}):
     parts.push(`${countOf(onTime, "task")}${options.dueToday ? " due today" : ""}`);
   }
   return parts.join(" · ");
+}
+
+/** Which projects a month cell names under its counts. */
+function cellProjects(bookings: Booking[]): string[] {
+  return [...new Set(bookings.map((b) => b.project))];
 }

@@ -1,6 +1,6 @@
 /**
- * Every "what time is it" in Loops goes through a Clock, so tests (and the dev
- * time-travel control) can move the day forward without touching the system
+ * Every "what time is it" in Loops goes through a Clock, so tests can move
+ * the day forward without touching the system
  * clock. Nothing in the app may call `new Date()` with no argument or
  * `Date.now()` directly — reach for `clock.now()` instead.
  */
@@ -12,7 +12,7 @@ export const systemClock: Clock = {
   now: () => new Date(),
 };
 
-/** A clock you drive by hand. Used in tests and behind the dev time-travel UI. */
+/** A clock you drive by hand. Used in tests. */
 export class ManualClock implements Clock {
   private current: Date;
 

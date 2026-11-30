@@ -13,7 +13,7 @@ let clock: ManualClock;
 let clientId: number;
 let projectId: number;
 
-const REPO = "linku/etrl-portal";
+const REPO = "acme/ember-portal";
 
 function pull(overrides: Partial<Pull> = {}): Pull {
   const number = overrides.number ?? 482;
@@ -42,8 +42,8 @@ async function pullItems() {
 beforeEach(async () => {
   db = await createTestDb();
   clock = new ManualClock(new Date(2026, 8, 14, 9));
-  clientId = await clients.create(db, clock, "Eurotransplant");
-  projectId = await projects.create(db, clock, clientId, "Eurotransplant ETRL");
+  clientId = await clients.create(db, clock, "Eastmoor");
+  projectId = await projects.create(db, clock, clientId, "Eastmoor Ember");
   await projectRepos.setFor(db, projectId, [REPO]);
 });
 
@@ -59,9 +59,9 @@ describe("a pull request becomes a todo", () => {
       projectId,
       deadline: "2026-09-17",
       title: "Review PR #482: Fix date picker overflow",
-      pullKey: "linku/etrl-portal#482",
+      pullKey: "acme/ember-portal#482",
     });
-    expect(todo.notes).toContain("https://github.com/linku/etrl-portal/pull/482");
+    expect(todo.notes).toContain("https://github.com/acme/ember-portal/pull/482");
   });
 
   it("words your own pull request as something to get merged", async () => {
@@ -80,7 +80,7 @@ describe("a pull request becomes a todo", () => {
 
     clock.set(new Date(2026, 8, 18, 9));
     const critical = buildToday(await loadSnapshot(db), clock).critical;
-    expect(critical.map((r) => r.item.pullKey)).toEqual(["linku/etrl-portal#482"]);
+    expect(critical.map((r) => r.item.pullKey)).toEqual(["acme/ember-portal#482"]);
   });
 
   it("arrives already critical when the pull request has sat for longer than a week", async () => {
@@ -156,17 +156,17 @@ describe("a pull request that leaves takes its todo with it", () => {
 
 describe("repositories and projects", () => {
   it("makes no todo for a repository no project claims — until one does", async () => {
-    const stray = pull({ repo: "linku/internal-tools", number: 12 });
+    const stray = pull({ repo: "acme/internal-tools", number: 12 });
     await githubPulls.replaceAll(db, clock, [stray], new Map());
     expect(await pullItems()).toHaveLength(0);
 
-    await projectRepos.setFor(db, projectId, [REPO, "Linku/Internal-Tools"]);
+    await projectRepos.setFor(db, projectId, [REPO, "Acme/Internal-Tools"]);
     await githubPulls.ensureTodos(db, clock);
-    expect((await pullItems()).map((i) => i.pullKey)).toEqual(["linku/internal-tools#12"]);
+    expect((await pullItems()).map((i) => i.pullKey)).toEqual(["acme/internal-tools#12"]);
   });
 
   it("moves a repository when another project names it", async () => {
-    const other = await projects.create(db, clock, clientId, "Eurotransplant Corporate");
+    const other = await projects.create(db, clock, clientId, "Eastmoor Corporate");
     await projectRepos.setFor(db, other, [REPO]);
     expect((await loadSnapshot(db)).repos).toEqual([{ repo: REPO, projectId: other }]);
   });
@@ -178,29 +178,29 @@ describe("repositories and projects", () => {
 
     const page = buildClientPage(await loadSnapshot(db), clock, clientId);
     expect(page.pulls).toHaveLength(1);
-    expect(page.pulls[0].name).toBe("ETRL");
+    expect(page.pulls[0].name).toBe("Ember");
     expect(page.pulls[0].rows.map((r) => [r.pull.number, r.fact.text, r.fact.tone])).toEqual([
       [401, "open 13 days", "red"],
       [490, "open 1 day", "grey"],
     ]);
     expect(page.pulls[0].rows[0].where).toBe(
-      "linku/etrl-portal #401 · sanne-dv asked for your review",
+      "acme/ember-portal #401 · sanne-dv asked for your review",
     );
   });
 });
 
 describe("parseRepo", () => {
   it("reads the ways a repository gets pasted", () => {
-    expect(parseRepo("linku/etrl-portal")).toBe("linku/etrl-portal");
-    expect(parseRepo("https://github.com/linku/etrl-portal")).toBe("linku/etrl-portal");
-    expect(parseRepo("https://github.com/linku/etrl-portal/pull/482")).toBe("linku/etrl-portal");
-    expect(parseRepo("git@github.com:linku/etrl-portal.git")).toBe("linku/etrl-portal");
-    expect(parseRepo("etrl-portal")).toBeNull();
+    expect(parseRepo("acme/ember-portal")).toBe("acme/ember-portal");
+    expect(parseRepo("https://github.com/acme/ember-portal")).toBe("acme/ember-portal");
+    expect(parseRepo("https://github.com/acme/ember-portal/pull/482")).toBe("acme/ember-portal");
+    expect(parseRepo("git@github.com:acme/ember-portal.git")).toBe("acme/ember-portal");
+    expect(parseRepo("ember-portal")).toBeNull();
   });
 
   it("splits a field, drops repeats, and says what it couldn't read", () => {
-    expect(parseRepos("linku/a, linku/b  LINKU/A nonsense")).toEqual({
-      repos: ["linku/a", "linku/b"],
+    expect(parseRepos("acme/a, acme/b  ACME/A nonsense")).toEqual({
+      repos: ["acme/a", "acme/b"],
       bad: ["nonsense"],
     });
   });

@@ -3,7 +3,7 @@
 A single-user desktop app for the things a calendar can't hold: the deadlines
 you owe, the answers you're waiting on, and the ideas you'd get to on a quiet
 day. An awareness layer, not an execution layer — no sprints, no boards, no
-sub-tasks. You read it in the morning and it tells you when to stop reading.
+sub-tasks. You read it in the morning; a good day is a short page.
 
 Tauri 2 · React · TypeScript · SQLite. All local: no accounts of its own, and
 the only network traffic is three read-only integrations you opt into.
@@ -36,17 +36,25 @@ until done or rescheduled. An **idea** has no dates at all: ideas rest until a
 day with nothing dated anywhere, when the three oldest surface, ones you once
 started first, each with "Do it today" and "Not relevant". A **waiting-on** is
 their move: an optional check-in day says when to go chasing, chasing buys
-another wait, and "They replied" either settles it or turns it into a todo
-(deadline required).
+another wait (the window you first gave it, kept between two and fourteen
+days), and "They replied" either settles it or turns it into a todo (deadline
+required).
+
+**Ideas are chosen once a day.** The three for a quiet day are picked in the
+morning and stored (`app_meta.ideas_of_day`), so a restart doesn't reshuffle
+them, picking one up doesn't hide the others, and a deadline captured at noon
+doesn't erase the morning's choice.
 
 **The one exception** is a promoted idea: "Do it today" makes it a todo
 without a deadline. It sits with today's work, can't go critical, and can be
 demoted back — keeping the fact it was once in progress, which puts it first
-in line next time ideas surface.
+in line next time ideas surface. A deadline can be added from its ⋯ menu;
+from then on it is a normal todo. A todo that was never an idea can be turned
+into one too, and takes its creation day as its age.
 
 **People route capture.** ⌘⇧L opens the capture bar anywhere; the type is an
 explicit three-way toggle, and everything else is parsed: "send Sanne the
-agreement by fri" files itself under Eurotransplant · ETRL with Friday as the
+agreement by fri" files itself under Eastmoor · Ember with Friday as the
 deadline, because that is who Sanne is. Names are unique per client rather
 than globally, so two clients may each have a John; when one is named on its
 own, capture asks which rather than guessing.
@@ -60,12 +68,11 @@ browser.
 | Where | What lives there |
 | --- | --- |
 | `src-tauri/migrations/` | The schema. One source of truth, run by Rust in the app and by `src/db/migrations.ts` in tests |
-| `src/domain/` | All the logic: the dashboard bands, idea selection, chase windows, the capture parser, the calendar's capacity and summary sentences |
+| `src/domain/` | All the logic: the dashboard bands, idea selection, chase windows, the capture parser, the calendar's capacity |
 | `src/google/`, `src/productive/`, `src/github/` | The three read-only integrations: auth, the API calls, and a sync each |
 | `src/db/` | The `SqlDriver` seam and its three implementations (Tauri, `node:sqlite`, sql.js) |
 | `src/ui/` | Screens and the handful of primitives they share |
 | `src/dev/` | The seeded demo data, and the script that writes it into the real database |
-| `docs/` | The spec (`SPEC.md`) and the design canvas (`design/Loops.dc.html`) |
 | `assets/` | The icon source: `icon.svg` for the app, `tray.mvg` for the menu bar |
 
 **Borrowed data stays borrowed.** Google Calendar meetings and Productive
@@ -74,17 +81,19 @@ replaced a window at a time on every sync; nothing is ever written back. A
 booking is a day-level allocation with no set time, so it never lands on the
 hour grid. Instead the calendar's capacity strip adds it to the day's timed
 meetings and timed tasks against an eight-hour day, and says in amber when
-the day runs over. Credentials live in the macOS Keychain: the Google refresh
-token, and the Productive personal API token (Settings → API integrations in
-Productive, pasted with the organization id). If Productive stops answering,
+the day runs over. Credentials live in the macOS Keychain, all three in one
+item: the Google refresh token, the GitHub token, and the Productive personal
+API token (Settings → API integrations in Productive, pasted with the
+organization id). Every connection is made and removed from Settings, the
+cog at the foot of the rail. If Productive stops answering,
 bookings drop out of every view rather than going stale.
 
-**Pull requests chase themselves.** Connect GitHub from the foot of the rail
+**Pull requests chase themselves.** Connect GitHub from Settings
 (a personal access token: classic with `repo`, or fine-grained with read
 access to pull requests) and give each project its repositories — edit the
 project on the client page. Every open pull request you wrote, were assigned,
 or were asked to review is cached in `github_pulls` and listed per project on
-the client page. Each one also makes itself an ordinary todo, due a week after
+the client page's Pull requests tab. Each one also makes itself an ordinary todo, due a week after
 the pull request opened, with the link in its notes — so a forgotten one goes
 critical on Today like any other missed deadline. When the pull request merges
 the todo closes as done; closed unmerged it is dropped; a review you gave
@@ -98,17 +107,52 @@ suggestions.
 check-ins by hand. Instants are UTC ISO strings, days are local `YYYY-MM-DD`,
 and the two are never mixed.
 
+## The screens
+
+There is no design file; the screens in `src/ui/` are the reference for how
+anything new should look.
+
+- **Today**: the date, then bands in order, each gone when empty: Past its
+  deadline (critical cards) → Due today (picked-up ideas first; the done
+  check is always on the row, never in the menu) → Their move — time to
+  chase. Ideas only appear when all three are empty. With nothing at all it
+  is the quiet screen; with no clients yet, the welcome screen.
+- **Client page**: the name, projects with open counts and tone dots beside
+  contacts, then tabs: Todos / Waiting on them / Ideas, plus Pull requests
+  once a project has a repository. The open tab has one add button, which
+  opens capture pre-routed to this client.
+- **Calendar**: day (home), work week and month. Meetings are read-only;
+  timed todos and check-ins sit on the hour grid (drag to move, drag the
+  bottom edge to resize), untimed ones in the all-day shelf, and the capacity
+  strip sits above.
+- **Archive**: everything closed (`done` / `replied` / `dropped`), grouped
+  This week / by month, filterable by client.
+- **Capture**: one input and a Todo / Idea / Waiting-on toggle (⌥1/2/3). A
+  todo shows its required deadline, prefilled from a date in the sentence; an
+  idea shows none; a waiting-on offers an optional check-in. Saving needs a
+  client, and a deadline for a todo.
+- **New client sheet**: only the name is required; the same sheet grows rows
+  for projects and contacts, and one save writes all of it.
+- **Settings** (the cog at the foot of the rail): where the three connections
+  are made and removed, and where an update check can be asked for by hand.
+
 ## Rules the code keeps
 
 - **Red means late, and nothing else.** Only a todo past its deadline is red.
   A check-in that has arrived is amber; ideas never colour at all. The tone is
   decided in the domain, not per component.
-- **Sentences, not counters.** Numbers get spelled out and headers end by
-  giving you permission to stop reading.
+- **Screens don't explain themselves.** A header is a label — the date, the
+  client's name, "Archive" — and the content follows straight after. No
+  written summaries, no footers, no legends. The only small print is a
+  keyboard legend ("⏎ save · esc dismiss"), an error, or an empty state.
 - **Empty bands vanish.** A good day is a shorter page, never a row of zeroes.
-- **Grey means fine.** A healthy client renders dim and says nothing.
+- **Grey means fine.** A healthy client renders dim; the rail has no legend
+  for it.
 - **Nothing is deleted, only put down.** Done, replied, and dropped all land
   in the archive.
+- **The schema keeps the kind rules.** CHECK constraints in `0005_items.sql`
+  say an idea has no dates, a todo needs a deadline or a picked-up day, and a
+  waiting-on knows when it was sent.
 
 ## The icon
 

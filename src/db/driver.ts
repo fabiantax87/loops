@@ -15,13 +15,3 @@ export interface ExecuteResult {
   rowsAffected: number;
   lastInsertId: number;
 }
-
-/** Convenience for the many queries that must return exactly one row. */
-export async function selectOne<T>(
-  driver: SqlDriver,
-  sql: string,
-  params?: unknown[],
-): Promise<T | null> {
-  const rows = await driver.select<T>(sql, params);
-  return rows[0] ?? null;
-}

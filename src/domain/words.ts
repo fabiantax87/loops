@@ -1,6 +1,6 @@
 /**
- * Loops writes sentences, not counters — so numbers are spelled out as far as
- * anyone would say them aloud, and past a hundred the digit is honest about
+ * Counts inside a row's facts ("chased three times") are spelled out as far
+ * as anyone would say them aloud; past a hundred the digit is honest about
  * being a lot.
  */
 const SPELLED = [
@@ -50,12 +50,6 @@ export function spell(n: number): string {
   return String(n);
 }
 
-/** Sentence-leading form: "Three things need you." */
-export function spellCapitalised(n: number): string {
-  const word = spell(n);
-  return word[0].toUpperCase() + word.slice(1);
-}
-
 export function plural(n: number, one: string, many = `${one}s`): string {
   return n === 1 ? one : many;
 }
@@ -63,9 +57,4 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 /** "2 days late", "1 day late" — the mono time-fact on a row. */
 export function countOf(n: number, one: string, many = `${one}s`): string {
   return `${n} ${plural(n, one, many)}`;
-}
-
-/** Joins clauses into a paragraph: each sentence ends where it should. */
-export function sentences(...parts: (string | null | undefined | false)[]): string {
-  return parts.filter(Boolean).join(" ");
 }

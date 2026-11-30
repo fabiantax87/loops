@@ -301,7 +301,7 @@ function matchClientByName(text: string, snapshot: Snapshot): ClientGuess | null
     }
   }
 
-  // A single distinctive word of the name — "klokgroep", "eurotransplant".
+  // A single distinctive word of the name — "kestrel", "eastmoor".
   for (const client of live) {
     const hit = tokens(client.name).find((w) => w.length >= 4 && words.includes(w));
     if (hit) return { client, via: null, projectId: null };

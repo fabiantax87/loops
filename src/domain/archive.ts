@@ -2,7 +2,6 @@ import type { Clock } from "../lib/clock";
 import { dayStart, daysBetween, toDay, today } from "../lib/time";
 import { attribution, type Snapshot } from "./snapshot";
 import type { Item, ItemOutcome } from "./types";
-import { spellCapitalised } from "./words";
 
 /**
  * The archive: everything finished, closed, or decided against. Nothing is
@@ -25,8 +24,6 @@ export interface ArchiveGroup {
 
 export interface ArchiveModel {
   groups: ArchiveGroup[];
-  /** "Ninety-one older items · nothing is ever deleted, only put down" */
-  footer: string | null;
   total: number;
 }
 
@@ -70,15 +67,8 @@ export function buildArchive(
     else groups.push({ label, rows: [row] });
   }
 
-  const older = closed.length - Math.min(closed.length, SHOWN);
   return {
     groups,
-    footer:
-      older > 0
-        ? `${spellCapitalised(older)} older ${older === 1 ? "item" : "items"} · nothing is ever deleted, only put down`
-        : closed.length > 0
-          ? "Nothing is ever deleted, only put down."
-          : null,
     total: closed.length,
   };
 }

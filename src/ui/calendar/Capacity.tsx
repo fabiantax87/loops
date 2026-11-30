@@ -14,7 +14,7 @@ import { useEscape } from "./MeetingDetail";
 
 /* The capacity strip: the committed day as one bar. Bookings hatch, meetings
    fill grey, timed tasks fill green, and the bar clips at eight hours — only
-   the label and the summary line say when the day runs over. */
+   the label says when the day runs over. */
 
 const FILL: Record<CapacityLine["kind"], string> = {
   booking: "hatch",
@@ -342,9 +342,6 @@ export function DayTotalDetail({
           Productive isn't syncing, so bookings are not in this total.
         </span>
       )}
-      <span className="fact text-[11px] text-faint">
-        Tasks in the all-day shelf have no time and aren't counted.
-      </span>
     </DetailSheet>
   );
 }

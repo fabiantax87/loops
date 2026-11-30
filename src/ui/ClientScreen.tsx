@@ -110,14 +110,11 @@ export function ClientScreen({
 
   return (
     <div className="flex w-[720px] flex-col gap-[52px] pt-14 pb-[72px]">
-      <header className="flex items-start gap-4">
+      <header className="-mb-6 flex items-start gap-4">
         <div className="flex flex-1 flex-col gap-3">
           <h1 className="m-0 text-[30px] font-semibold tracking-[-.015em] text-text">
             {model.name}
           </h1>
-          <p className="m-0 max-w-[600px] text-[17px] leading-relaxed text-pretty text-muted">
-            {model.summary}
-          </p>
         </div>
         {client && (
           <RowMenu
@@ -339,12 +336,6 @@ export function ClientScreen({
             <span className="text-[15px] leading-relaxed text-sleeping">{EMPTY[tab]}</span>
           )}
         </div>
-
-        {model.archiveLine && (
-          <span className="fact pt-5 text-[11px] leading-[1.7] text-faint">
-            {model.archiveLine}
-          </span>
-        )}
       </section>
 
       {addingContact && (

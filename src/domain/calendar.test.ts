@@ -57,9 +57,9 @@ function mkItem(overrides: Partial<Item>): Item {
 function mkSnapshot(items: Item[]): Snapshot {
   return {
     clients: [
-      { id: 1, name: "Eurotransplant", notes: null, leading: false, archivedAt: null, createdAt: "" },
+      { id: 1, name: "Eastmoor", notes: null, leading: false, archivedAt: null, createdAt: "" },
     ],
-    projects: [{ id: 1, clientId: 1, name: "ETRL", status: "active", createdAt: "" }],
+    projects: [{ id: 1, clientId: 1, name: "Ember", status: "active", createdAt: "" }],
     contacts: [],
     items,
     repos: [],

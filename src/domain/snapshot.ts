@@ -76,7 +76,7 @@ export function openItems(snapshot: Snapshot): Item[] {
   return snapshot.items.filter((i) => i.status === "open");
 }
 
-/** "Eurotransplant · ETRL · Sanne de Vries" — the context line every row carries. */
+/** "Eastmoor · Ember · Sanne de Vries" — the context line every row carries. */
 export function attribution(
   snapshot: Snapshot,
   item: Item,

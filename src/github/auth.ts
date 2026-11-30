@@ -57,7 +57,7 @@ export async function credentials(db: SqlDriver): Promise<Credentials> {
   return { token, login };
 }
 
-/** A rejected token is gone for good; forget it so the rail says so. */
+/** A rejected token is gone for good; forget it so Settings says so. */
 export async function forgetToken(): Promise<void> {
   await secret("delete").catch(() => undefined);
 }

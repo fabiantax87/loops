@@ -4,12 +4,11 @@ import {
   addDays,
   addMonths,
   daysAgo,
+  dayEnd,
+  dayStart,
   daysBetween,
-  endOfDayInstant,
   instantToDay,
-  isDue,
-  isDueToday,
-  isOverdue,
+  localTime,
   minutesOfDay,
   monthGrid,
   startOfMonth,
@@ -59,21 +58,22 @@ describe("days", () => {
     expect(daysBetween("2026-10-24", "2026-10-26")).toBe(2);
   });
 
-  it("separates due, due today and overdue", () => {
-    expect(isDueToday("2026-08-28", clock)).toBe(true);
-    expect(isOverdue("2026-08-28", clock)).toBe(false);
-    expect(isOverdue("2026-08-27", clock)).toBe(true);
-    expect(isDue("2026-08-27", clock)).toBe(true);
-    expect(isDue("2026-08-29", clock)).toBe(false);
+  it("bounds a day by local midnights, the end exclusive", () => {
+    expect(dayStart("2026-08-28")).toEqual(new Date(2026, 7, 28));
+    expect(dayEnd("2026-08-28")).toEqual(new Date(2026, 7, 29));
+    // 23:30 on the 28th is still inside the day; 00:30 on the 29th is not.
+    expect(new Date(2026, 7, 28, 23, 30) < dayEnd("2026-08-28")).toBe(true);
+    expect(new Date(2026, 7, 29, 0, 30) < dayEnd("2026-08-28")).toBe(false);
   });
 
-  it("gives a silence timer until the end of its day", () => {
-    const deadline = endOfDayInstant("2026-08-28");
-    // A reply landing at 23:30 local on the 28th still beats the deadline;
-    // one at 00:30 on the 29th does not.
-    expect(new Date(2026, 7, 28, 23, 30).toISOString() < deadline).toBe(true);
-    expect(new Date(2026, 7, 29, 0, 30).toISOString() < deadline).toBe(false);
-    expect(deadline).toBe(new Date(2026, 7, 29).toISOString());
+  it("keeps a day 24 hours short or long across a DST change", () => {
+    // Amsterdam falls back on 25 October 2026: that day lasts 25 hours.
+    expect(dayEnd("2026-10-25")).toEqual(dayStart("2026-10-26"));
+  });
+
+  it("reads the local time of day, zero-padded", () => {
+    expect(localTime(clock)).toBe("09:00");
+    expect(localTime(fixedClock(new Date(2026, 7, 28, 15, 5)))).toBe("15:05");
   });
 
   it("counts how long ago something happened", () => {

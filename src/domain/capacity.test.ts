@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixedClock } from "../lib/clock";
 import { type Booking, buildCalendar, type Meeting } from "./calendar";
-import { clockWords } from "./calendarSummary";
-import { bookingLabel, bookingsOn, dayCapacity, durationWords, hoursLabel, totalLabel } from "./capacity";
+import { bookingLabel, bookingsOn, dayCapacity, hoursLabel, totalLabel } from "./capacity";
 import type { Snapshot } from "./snapshot";
 import type { Item } from "./types";
 
@@ -44,9 +43,9 @@ function mkItem(overrides: Partial<Item>): Item {
 function mkSnapshot(items: Item[]): Snapshot {
   return {
     clients: [
-      { id: 1, name: "Eurotransplant", notes: null, leading: false, archivedAt: null, createdAt: "" },
+      { id: 1, name: "Eastmoor", notes: null, leading: false, archivedAt: null, createdAt: "" },
     ],
-    projects: [{ id: 1, clientId: 1, name: "ETRL", status: "active", createdAt: "" }],
+    projects: [{ id: 1, clientId: 1, name: "Ember", status: "active", createdAt: "" }],
     contacts: [],
     items,
     repos: [],
@@ -79,7 +78,7 @@ function booking(overrides: Partial<Booking>): Booking {
   return {
     id: `b${nextId++}`,
     project: "Corporate",
-    client: "Eurotransplant",
+    client: "Eastmoor",
     budget: null,
     startDay: "2026-09-14",
     endDay: "2026-09-14",
@@ -91,7 +90,7 @@ function booking(overrides: Partial<Booking>): Booking {
   };
 }
 
-/* The design's day: a 6h booking, three meetings (1h45), one timed hour. */
+/* The reference day: a 6h booking, three meetings (1h45), one timed hour. */
 const snapshot = mkSnapshot([
   mkItem({ deadline: "2026-09-14", title: "Ship the redirect map" }),
   mkItem({ deadline: "2026-09-14", title: "Review the PR" }),
@@ -136,18 +135,12 @@ describe("dayCapacity", () => {
       overMinutes: 45,
     });
     expect(totalLabel(model.capacity)).toBe("8h45 · 45 min over");
-    expect(model.summary.text).toBe(
-      "You're on Corporate today, six hours. Three meetings, the first at ten, and an hour blocked for a task. Two tasks are due by end of day. Booked past eight today, three quarters of an hour over.",
-    );
-    expect(model.summary.warning).toBe(
-      "Booked past eight today, three quarters of an hour over.",
-    );
   });
 
   it("reads the split day and the exact fit", () => {
     const bookings = [
       booking({ minutesPerDay: 240 }),
-      booking({ project: "Frontend", client: "Klokgroep", minutesPerDay: 120 }),
+      booking({ project: "Frontend", client: "Kestrel", minutesPerDay: 120 }),
     ];
     const twoHours = [meeting("2026-09-14", 10, 11), meeting("2026-09-14", 13, 14)];
     const model = buildCalendar(
@@ -160,9 +153,6 @@ describe("dayCapacity", () => {
     if (model.view !== "day") throw new Error("expected day");
     expect(model.capacity.overMinutes).toBe(0);
     expect(totalLabel(model.capacity)).toBe("8h of 8");
-    expect(model.summary.text).toBe(
-      "Four hours on Corporate, two on Frontend. Two meetings, the first at ten. That fills the day.",
-    );
   });
 
   it("keeps the strip for a meeting-only day and hides it for a quiet one", () => {
@@ -189,9 +179,6 @@ describe("dayCapacity", () => {
     if (model.view !== "day") throw new Error("expected day");
     expect(model.capacity.bookedMinutes).toBe(0);
     expect(model.capacity.bookingsUnavailable).toBe(true);
-    expect(model.summary.warning).toBe(
-      "Productive isn't syncing, so project time is missing from today.",
-    );
   });
 
   it("marks the week's over-capacity day and the month cell", () => {
@@ -199,7 +186,7 @@ describe("dayCapacity", () => {
       booking({ startDay: "2026-09-14", endDay: "2026-09-15", minutesPerDay: 360 }),
       booking({
         project: "Frontend",
-        client: "Klokgroep",
+        client: "Kestrel",
         startDay: "2026-09-16",
         endDay: "2026-09-16",
         minutesPerDay: 360,
@@ -218,9 +205,6 @@ describe("dayCapacity", () => {
     );
     if (week.view !== "week") throw new Error("expected week");
     expect(week.days.map((d) => d.capacity.overMinutes)).toEqual([0, 0, 60, 0, 0]);
-    expect(week.summary.warning).toBe("Wednesday runs over.");
-    expect(week.summary.text).toContain("Mostly Corporate this week, Frontend on Wednesday.");
-    expect(week.summary.text).toContain("Thursday and Friday are clear.");
 
     const month = buildCalendar(
       mkSnapshot([]),
@@ -254,36 +238,19 @@ describe("words", () => {
     expect(hoursLabel(105)).toBe("1h45");
     expect(hoursLabel(45)).toBe("45 min");
   });
-
-  it("says lengths the way they're spoken", () => {
-    expect(durationWords(360)).toBe("six hours");
-    expect(durationWords(60)).toBe("an hour");
-    expect(durationWords(90)).toBe("an hour and a half");
-    expect(durationWords(150)).toBe("two and a half hours");
-    expect(durationWords(15)).toBe("a quarter of an hour");
-    expect(durationWords(50)).toBe("fifty minutes");
-    expect(durationWords(100)).toBe("1h40");
-  });
-
-  it("tells the time", () => {
-    expect(clockWords(600)).toBe("ten");
-    expect(clockWords(630)).toBe("half past ten");
-    expect(clockWords(645)).toBe("quarter to eleven");
-    expect(clockWords(620)).toBe("10:20");
-  });
 });
 
 describe("bookingLabel", () => {
   it("names the company, then the budget", () => {
-    expect(bookingLabel(booking({ client: "BHIC", project: "BHIC website", budget: "Frontend" })))
-      .toBe("BHIC · Frontend");
+    expect(bookingLabel(booking({ client: "Bexley", project: "Bexley website", budget: "Frontend" })))
+      .toBe("Bexley · Frontend");
   });
   it("falls back to the project when the budget is unknown", () => {
-    expect(bookingLabel(booking({ client: "Eurotransplant", project: "Corporate" })))
-      .toBe("Eurotransplant · Corporate");
+    expect(bookingLabel(booking({ client: "Eastmoor", project: "Corporate" })))
+      .toBe("Eastmoor · Corporate");
   });
   it("does not repeat a company that is its own budget", () => {
-    expect(bookingLabel(booking({ client: "Klokgroep", project: "Klokgroep", budget: "Klokgroep" })))
-      .toBe("Klokgroep");
+    expect(bookingLabel(booking({ client: "Kestrel", project: "Kestrel", budget: "Kestrel" })))
+      .toBe("Kestrel");
   });
 });

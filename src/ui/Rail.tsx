@@ -132,11 +132,6 @@ export function Rail({
 
       <div className="flex flex-col gap-2.5">
         <ClientBand label="Clients" signals={rest} screen={screen} go={go} />
-        {signals.length > 0 && (
-          <span className="px-[13px] pt-1 font-mono text-[10px] leading-relaxed text-faint">
-            Grey means fine · green means today.
-          </span>
-        )}
       </div>
 
       <div className="mt-auto flex items-center gap-1">

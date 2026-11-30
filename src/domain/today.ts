@@ -1,8 +1,8 @@
 import type { Clock } from "../lib/clock";
 import { type Day, dayStart, daysBetween, localTime, today } from "../lib/time";
-import { attribution, contactById, openItems, type Snapshot } from "./snapshot";
+import { attribution, openItems, type Snapshot } from "./snapshot";
 import type { Item } from "./types";
-import { countOf, plural, sentences, spell, spellCapitalised } from "./words";
+import { countOf, spell } from "./words";
 
 /**
  * Red is reserved. Only a todo past its deadline is red; a waiting-on whose
@@ -42,17 +42,11 @@ export interface IdeaRow {
 export interface TodayModel {
   /** "Friday 4 September" */
   date: string;
-  /** The written header, split so the closing permission can render dimmer. */
-  headline: { lead: string; tail: string };
   critical: TodoRow[];
   dueToday: TodoRow[];
   chase: ChaseRow[];
   /** The day's chosen ideas — only ever set when they were chosen today. */
   ideas: IdeaRow[];
-  /** Waiting-ons still inside their check-in window. */
-  waitingResting: number;
-  /** Open ideas not surfaced today. */
-  ideasResting: number;
   /** Which shape the day takes. */
   mode: "welcome" | "work" | "ideas" | "quiet";
 }
@@ -195,66 +189,11 @@ export function ideasOfToday(snapshot: Snapshot, clock: Clock): IdeaRow[] {
     .map((i) => ideaRow(snapshot, i));
 }
 
-/**
- * The header speaks in sentences and ends by giving permission to stop
- * reading. Counts get spelled out; a single person gets their name.
- */
-export function headlineFor(snapshot: Snapshot, model: {
-  critical: TodoRow[];
-  dueToday: TodoRow[];
-  chase: ChaseRow[];
-}): { lead: string; tail: string } {
-  const parts: string[] = [];
-  const { critical, dueToday, chase } = model;
-
-  if (critical.length > 0) {
-    parts.push(
-      critical.length === 1
-        ? "One deadline went past."
-        : `${spellCapitalised(critical.length)} deadlines went past.`,
-    );
-  }
-  if (dueToday.length > 0) {
-    const promoted = dueToday.filter((r) => r.promoted).length;
-    const n = dueToday.length;
-    const base =
-      critical.length > 0
-        ? `${spellCapitalised(n)} more ${n === 1 ? "lands" : "land"} today`
-        : `${spellCapitalised(n)} ${n === 1 ? "thing" : "things"} for today`;
-    const pickedUp =
-      promoted === 0
-        ? ""
-        : promoted === n
-          ? n === 1
-            ? " — a thought you picked up"
-            : " — thoughts you picked up"
-          : `, ${spell(promoted)} of them ${promoted === 1 ? "a thought" : "thoughts"} you picked up`;
-    parts.push(`${base}${pickedUp}.`);
-  }
-  if (chase.length > 0) {
-    const names = chase
-      .map((r) => contactById(snapshot, r.item.contactId)?.name.split(" ")[0])
-      .filter((n): n is string => Boolean(n));
-    parts.push(
-      chase.length === 1
-        ? `${names[0] ?? "Someone"} still hasn't come back to you.`
-        : `${spellCapitalised(chase.length)} people still haven't come back to you.`,
-    );
-  }
-
-  if (parts.length === 0) return { lead: "", tail: "" };
-  return { lead: sentences(...parts), tail: "Nothing else needs you." };
-}
-
 export function buildToday(snapshot: Snapshot, clock: Clock): TodayModel {
   const critical = criticalTodos(snapshot, clock);
   const dueToday = dueTodayTodos(snapshot, clock);
   const chase = chaseDue(snapshot, clock);
   const ideas = ideasOfToday(snapshot, clock);
-
-  const openIdeas = openItems(snapshot).filter((i) => i.kind === "idea");
-  const openWaiting = openItems(snapshot).filter((i) => i.kind === "waiting");
-  const shown = new Set(ideas.map((r) => r.item.id));
 
   const hasWork = critical.length + dueToday.length + chase.length > 0;
   const mode: TodayModel["mode"] =
@@ -268,34 +207,10 @@ export function buildToday(snapshot: Snapshot, clock: Clock): TodayModel {
 
   return {
     date: formatBriefingDate(clock),
-    headline: headlineFor(snapshot, { critical, dueToday, chase }),
     critical,
     dueToday,
     chase,
     ideas,
-    waitingResting: openWaiting.length - chase.length,
-    ideasResting: openIdeas.filter((i) => !shown.has(i.id)).length,
     mode,
   };
-}
-
-/** The footer under the chase band, when anything is still resting. */
-export function restingWaitingLine(n: number): string | null {
-  if (n <= 0) return null;
-  return `${spellCapitalised(n)} ${n === 1 ? "waiting-on is" : "more waiting-ons are"} still inside ${
-    n === 1 ? "its" : "their"
-  } check-in window. You'll hear about ${n === 1 ? "it" : "them"} when the date arrives.`;
-}
-
-/** The footer that says where the ideas went, or how many are behind these. */
-export function restingIdeasLine(n: number, onIdeaDay: boolean): string | null {
-  if (n <= 0) return null;
-  if (onIdeaDay) {
-    return `${spellCapitalised(n)} more ${plural(n, "idea")} ${
-      n === 1 ? "is" : "are"
-    } resting · or close the app, that's a fine answer too`;
-  }
-  return `Ideas stay put while deadlines exist — ${spell(n)} ${
-    n === 1 ? "is" : "are"
-  } resting.`;
 }

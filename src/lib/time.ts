@@ -6,7 +6,7 @@ import type { Clock } from "./clock";
  *   Instant — a UTC ISO-8601 string, for things that happened at a moment
  *             (when an item was created or closed).
  *   Day     — a local 'YYYY-MM-DD' string, for things that are true of a day
- *             (a wake date, "expect a reply by Friday").
+ *             (a deadline, a check-in, "chase them on Friday").
  *
  * Both sort lexicographically, so ordering and comparison stay plain string
  * work. Crossing between them is the only fiddly part, and it happens here.
@@ -52,14 +52,6 @@ export function dayEnd(day: Day): Date {
   return new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1, 0, 0, 0, 0);
 }
 
-/**
- * A silence timer expects an answer *by the end of* its day, so "did anything
- * come in before the deadline" compares an instant against this.
- */
-export function endOfDayInstant(day: Day): Instant {
-  return toInstant(dayEnd(day));
-}
-
 export function addDays(day: Day, count: number): Day {
   const start = dayStart(day);
   return toDay(new Date(start.getFullYear(), start.getMonth(), start.getDate() + count, 12));
@@ -68,24 +60,6 @@ export function addDays(day: Day, count: number): Day {
 /** Whole days from `from` to `to`, negative when `to` is in the past. */
 export function daysBetween(from: Day, to: Day): number {
   return Math.round((dayStart(to).getTime() - dayStart(from).getTime()) / 86_400_000);
-}
-
-export function isBefore(a: Day, b: Day): boolean {
-  return a < b;
-}
-
-/** Overdue means the day has already passed — not merely arrived. */
-export function isOverdue(day: Day, clock: Clock): boolean {
-  return day < today(clock);
-}
-
-export function isDueToday(day: Day, clock: Clock): boolean {
-  return day === today(clock);
-}
-
-/** Due means it has surfaced: today or any day before it. */
-export function isDue(day: Day, clock: Clock): boolean {
-  return day <= today(clock);
 }
 
 export function daysAgo(instant: Instant, clock: Clock): number {
