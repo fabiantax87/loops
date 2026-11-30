@@ -1,3 +1,4 @@
+import { Sheet } from "./Sheet";
 import { useState } from "react";
 import { items } from "../db/repo";
 import { attribution, projectsOf } from "../domain/snapshot";
@@ -82,51 +83,47 @@ export function EditItemSheet({ item, onClose }: { item: Item; onClose: () => vo
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/70 pt-[20vh]"
-      onMouseDown={onClose}
+    <Sheet
+      onClose={onClose}
+      backdrop="pt-[20vh]"
+      className="flex w-[560px] flex-col gap-4 p-6"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
+      }}
     >
-      <div
-        className="flex w-[560px] flex-col gap-4 rounded-xl border border-[#313734] bg-hover p-6 shadow-[0_22px_55px_rgba(0,0,0,.55)]"
-        onMouseDown={(e) => e.stopPropagation()}
+      <span className="label text-faint">Edit</span>
+      <input
+        autoFocus
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Escape") onClose();
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
+          if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
+            e.preventDefault();
+            save();
+          }
         }}
-      >
-        <span className="label text-faint">Edit</span>
-        <input
-          autoFocus
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
-              e.preventDefault();
-              save();
-            }
-          }}
-          placeholder="Title"
-          className="w-full rounded-lg border border-outline bg-[#212624] px-3.5 py-3 text-[17px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
-        />
-        <textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="Notes — context, links, whatever the title can't carry"
-          rows={5}
-          className="w-full resize-y rounded-lg border border-outline bg-[#212624] px-3.5 py-3 text-[14px] leading-[1.55] text-text outline-none placeholder:text-faint focus:border-outline-hover"
-        />
-        <div className="flex items-center gap-4 pt-1">
-          <button
-            type="button"
-            onClick={save}
-            className="rounded-lg bg-green px-4 py-2 text-sm text-ink transition-colors hover:bg-green-hover"
-          >
-            Save
-          </button>
-          <span className="fact text-[11px] text-faint">⌘⏎ save · esc dismiss</span>
-        </div>
+        placeholder="Title"
+        className="w-full rounded-lg border border-outline bg-[#212624] px-3.5 py-3 text-[17px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
+      />
+      <textarea
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        placeholder="Notes — context, links, whatever the title can't carry"
+        rows={5}
+        className="w-full resize-y rounded-lg border border-outline bg-[#212624] px-3.5 py-3 text-[14px] leading-[1.55] text-text outline-none placeholder:text-faint focus:border-outline-hover"
+      />
+      <div className="flex items-center gap-4 pt-1">
+        <button
+          type="button"
+          onClick={save}
+          className="rounded-lg bg-green px-4 py-2 text-sm text-ink transition-colors hover:bg-green-hover"
+        >
+          Save
+        </button>
+        <span className="fact text-[11px] text-faint">⌘⏎ save · esc dismiss</span>
       </div>
-    </div>
+    </Sheet>
   );
 }
 
@@ -156,65 +153,61 @@ export function MoveItemSheet({ item, onClose }: { item: Item; onClose: () => vo
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/70 pt-[20vh]"
-      onMouseDown={onClose}
+    <Sheet
+      onClose={onClose}
+      backdrop="pt-[20vh]"
+      className="flex w-[480px] flex-col gap-4 p-6"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+        if (e.key === "Enter") save();
+      }}
     >
-      <div
-        className="flex w-[480px] flex-col gap-4 rounded-xl border border-[#313734] bg-hover p-6 shadow-[0_22px_55px_rgba(0,0,0,.55)]"
-        onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onClose();
-          if (e.key === "Enter") save();
-        }}
-      >
-        <span className="label text-faint">Move</span>
-        <div className="flex flex-col gap-1">
-          <span className="truncate text-[17px] text-text">{item.title}</span>
-          <span className="fact text-[11px] text-faint">now under {attribution(snapshot, item)}</span>
-        </div>
-        <div className="flex gap-2.5">
-          <Select
-            label="Client"
-            className="flex-1"
-            value={String(clientId)}
-            choices={clients.map((c) => ({ value: String(c.id), label: c.name }))}
-            onChange={(value) => {
-              setClientId(Number(value));
-              setProjectId(null);
-            }}
-          />
-          <Select
-            label="Project"
-            className="flex-1"
-            value={projectId === null ? "" : String(projectId)}
-            disabled={projects.length === 0}
-            choices={[
-              { value: "", label: projects.length === 0 ? "No projects" : "No project" },
-              ...projects.map((p) => ({
-                value: String(p.id),
-                label: p.status === "done" ? `${p.name} (done)` : p.name,
-              })),
-            ]}
-            onChange={(value) => setProjectId(value === "" ? null : Number(value))}
-          />
-        </div>
-        <div className="flex items-center gap-4 pt-1">
-          <button
-            type="button"
-            onClick={save}
-            disabled={!changed}
-            className="rounded-lg bg-green px-4 py-2 text-sm text-ink transition-colors hover:bg-green-hover disabled:opacity-40"
-          >
-            Move
-          </button>
-          <span className="fact text-[11px] text-faint">
-            {clientId !== item.clientId && item.contactId !== null
-              ? "its contact stays behind — they belong to the old client"
-              : "⏎ move · esc dismiss"}
-          </span>
-        </div>
+      <span className="label text-faint">Move</span>
+      <div className="flex flex-col gap-1">
+        <span className="truncate text-[17px] text-text">{item.title}</span>
+        <span className="fact text-[11px] text-faint">now under {attribution(snapshot, item)}</span>
       </div>
-    </div>
+      <div className="flex gap-2.5">
+        <Select
+          label="Client"
+          className="flex-1"
+          value={String(clientId)}
+          choices={clients.map((c) => ({ value: String(c.id), label: c.name }))}
+          onChange={(value) => {
+            setClientId(Number(value));
+            setProjectId(null);
+          }}
+        />
+        <Select
+          label="Project"
+          className="flex-1"
+          value={projectId === null ? "" : String(projectId)}
+          disabled={projects.length === 0}
+          choices={[
+            { value: "", label: projects.length === 0 ? "No projects" : "No project" },
+            ...projects.map((p) => ({
+              value: String(p.id),
+              label: p.status === "done" ? `${p.name} (done)` : p.name,
+            })),
+          ]}
+          onChange={(value) => setProjectId(value === "" ? null : Number(value))}
+        />
+      </div>
+      <div className="flex items-center gap-4 pt-1">
+        <button
+          type="button"
+          onClick={save}
+          disabled={!changed}
+          className="rounded-lg bg-green px-4 py-2 text-sm text-ink transition-colors hover:bg-green-hover disabled:opacity-40"
+        >
+          Move
+        </button>
+        <span className="fact text-[11px] text-faint">
+          {clientId !== item.clientId && item.contactId !== null
+            ? "its contact stays behind — they belong to the old client"
+            : "⏎ move · esc dismiss"}
+        </span>
+      </div>
+    </Sheet>
   );
 }

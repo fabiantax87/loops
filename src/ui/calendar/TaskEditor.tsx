@@ -1,3 +1,4 @@
+import { Sheet } from "../Sheet";
 import { useState } from "react";
 import { items } from "../../db/repo";
 import { parseDate } from "../../domain/capture";
@@ -106,98 +107,94 @@ export function TaskEditor({ task, onClose }: { task: TaskEntry; onClose: () => 
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/70 pt-[16vh]"
-      onMouseDown={onClose}
+    <Sheet
+      onClose={onClose}
+      backdrop="pt-[16vh]"
+      className="flex w-[560px] flex-col gap-4 p-6"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
+      }}
     >
-      <div
-        className="flex w-[560px] flex-col gap-4 rounded-xl border border-[#313734] bg-hover p-6 shadow-[0_22px_55px_rgba(0,0,0,.55)]"
-        onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onClose();
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
-        }}
-      >
-        <div className="flex items-baseline gap-3">
-          <span className="label flex-1 text-faint">
-            {checkin ? "Edit check-in" : "Edit task"}
-          </span>
-          <span className="fact text-[11px] text-faint">{task.where}</span>
-        </div>
+      <div className="flex items-baseline gap-3 pr-7">
+        <span className="label flex-1 text-faint">
+          {checkin ? "Edit check-in" : "Edit task"}
+        </span>
+        <span className="fact text-[11px] text-faint">{task.where}</span>
+      </div>
 
-        <input
-          autoFocus
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Title"
-          className="w-full rounded-lg border border-outline bg-[#212624] px-3.5 py-3 text-[17px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
-        />
-        <textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="Notes — context, links, whatever the title can't carry"
-          rows={3}
-          className="w-full resize-y rounded-lg border border-outline bg-[#212624] px-3.5 py-3 text-[14px] leading-[1.55] text-text outline-none placeholder:text-faint focus:border-outline-hover"
-        />
+      <input
+        autoFocus
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="Title"
+        className="w-full rounded-lg border border-outline bg-[#212624] px-3.5 py-3 text-[17px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
+      />
+      <textarea
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        placeholder="Notes — context, links, whatever the title can't carry"
+        rows={3}
+        className="w-full resize-y rounded-lg border border-outline bg-[#212624] px-3.5 py-3 text-[14px] leading-[1.55] text-text outline-none placeholder:text-faint focus:border-outline-hover"
+      />
 
-        <div className="flex items-end gap-5">
-          <div className="flex flex-col gap-1.5">
-            <span className="label text-[10px] tracking-[.12em] text-faint">
-              {checkin ? "Check-in day" : "Deadline"}
-            </span>
-            <input
-              value={dayText}
-              onChange={(e) => setDayText(e.target.value)}
-              placeholder={currentDay ? niceDay(currentDay) : "mon · in 3 days · 12 sep"}
-              className="w-44 rounded-md border border-outline bg-[#212624] px-3 py-2 text-[14px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="label text-[10px] tracking-[.12em] text-faint">Time</span>
-            <input
-              value={timeText}
-              onChange={(e) => setTimeText(e.target.value)}
-              placeholder="15:00 · empty = all day"
-              className="w-40 rounded-md border border-outline bg-[#212624] px-3 py-2 text-[14px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
-            />
-          </div>
-          <span className="fact pb-2.5 text-[11px] text-faint">
-            {dayText.trim() !== "" &&
-              (dayGuess ? `${niceDay(dayGuess.day)} ⏎` : "?")}
-            {dayText.trim() === "" && currentDay && niceDay(currentDay)}
-            {time === undefined && " · time?"}
-          </span>
-        </div>
-
+      <div className="flex items-end gap-5">
         <div className="flex flex-col gap-1.5">
-          <span className="label text-[10px] tracking-[.12em] text-faint">Takes</span>
-          <div className="flex items-center gap-2.5">
-            <input
-              aria-label="How long"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              inputMode="decimal"
-              className="w-20 rounded-md border border-outline bg-[#212624] px-3 py-2 text-[14px] text-text outline-none focus:border-outline-hover"
-            />
-            <Select label="Unit" value={unit} choices={UNITS} onChange={(u) => changeUnit(u as Unit)} />
-            {unit === "h" && Number.isFinite(minutes) && minutes % 60 !== 0 && (
-              <span className="fact text-[11px] text-faint">{minutes} min</span>
-            )}
-          </div>
+          <span className="label text-[10px] tracking-[.12em] text-faint">
+            {checkin ? "Check-in day" : "Deadline"}
+          </span>
+          <input
+            value={dayText}
+            onChange={(e) => setDayText(e.target.value)}
+            placeholder={currentDay ? niceDay(currentDay) : "mon · in 3 days · 12 sep"}
+            className="w-44 rounded-md border border-outline bg-[#212624] px-3 py-2 text-[14px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
+          />
         </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="label text-[10px] tracking-[.12em] text-faint">Time</span>
+          <input
+            value={timeText}
+            onChange={(e) => setTimeText(e.target.value)}
+            placeholder="15:00 · empty = all day"
+            className="w-40 rounded-md border border-outline bg-[#212624] px-3 py-2 text-[14px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
+          />
+        </div>
+        <span className="fact pb-2.5 text-[11px] text-faint">
+          {dayText.trim() !== "" &&
+            (dayGuess ? `${niceDay(dayGuess.day)} ⏎` : "?")}
+          {dayText.trim() === "" && currentDay && niceDay(currentDay)}
+          {time === undefined && " · time?"}
+        </span>
+      </div>
 
-        <div className="flex items-center gap-4 pt-1">
-          <button
-            type="button"
-            onClick={save}
-            disabled={!valid}
-            className="rounded-lg bg-green px-4 py-2 text-sm text-ink transition-colors hover:bg-green-hover disabled:opacity-40"
-          >
-            Save
-          </button>
-          <span className="fact text-[11px] text-faint">⌘⏎ save · esc dismiss</span>
+      <div className="flex flex-col gap-1.5">
+        <span className="label text-[10px] tracking-[.12em] text-faint">Takes</span>
+        <div className="flex items-center gap-2.5">
+          <input
+            aria-label="How long"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            inputMode="decimal"
+            className="w-20 rounded-md border border-outline bg-[#212624] px-3 py-2 text-[14px] text-text outline-none focus:border-outline-hover"
+          />
+          <Select label="Unit" value={unit} choices={UNITS} onChange={(u) => changeUnit(u as Unit)} />
+          {unit === "h" && Number.isFinite(minutes) && minutes % 60 !== 0 && (
+            <span className="fact text-[11px] text-faint">{minutes} min</span>
+          )}
         </div>
       </div>
-    </div>
+
+      <div className="flex items-center gap-4 pt-1">
+        <button
+          type="button"
+          onClick={save}
+          disabled={!valid}
+          className="rounded-lg bg-green px-4 py-2 text-sm text-ink transition-colors hover:bg-green-hover disabled:opacity-40"
+        >
+          Save
+        </button>
+        <span className="fact text-[11px] text-faint">⌘⏎ save · esc dismiss</span>
+      </div>
+    </Sheet>
   );
 }

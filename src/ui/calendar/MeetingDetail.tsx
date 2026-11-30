@@ -1,3 +1,4 @@
+import { Sheet } from "../Sheet";
 import { useEffect } from "react";
 import type { Meeting } from "../../domain/calendar";
 import { dayStart } from "../../lib/time";
@@ -61,71 +62,67 @@ export function MeetingDetail({
   const others = meeting.attendees.filter((a) => !a.self);
   useEscape(onClose);
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/70 pt-[18vh]"
-      onMouseDown={onClose}
+    <Sheet
+      onClose={onClose}
+      backdrop="pt-[18vh]"
+      className="flex w-[560px] flex-col gap-4 p-6"
     >
-      <div
-        className="flex w-[560px] flex-col gap-4 rounded-xl border border-[#313734] bg-hover p-6 shadow-[0_22px_55px_rgba(0,0,0,.55)]"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <span className="label text-faint">Meeting · Google Calendar</span>
+      <span className="label text-faint">Meeting · Google Calendar</span>
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[19px] leading-[1.35] text-text">{meeting.title}</span>
-          <span className="fact text-[12px] text-muted">{timeSpan(meeting)}</span>
-          {meeting.location && (
-            <span className="fact text-[12px] text-faint">{meeting.location}</span>
-          )}
-        </div>
-
-        {others.length > 0 && (
-          <div className="flex flex-col gap-1">
-            <span className="label text-[10px] tracking-[.12em] text-faint">With</span>
-            {others.map((attendee) => {
-              const response = RESPONSE_GLYPH[attendee.response ?? "needsAction"] ??
-                RESPONSE_GLYPH.needsAction;
-              return (
-                <div key={attendee.email} className="flex items-center gap-2.5">
-                  <span className={`fact w-3 text-[12px] ${response.tone}`}>{response.glyph}</span>
-                  <span className="text-[14px] text-soft">
-                    {attendee.name ?? attendee.email}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {meeting.description && (
-          <p className="m-0 max-h-44 overflow-y-auto text-[13px] leading-[1.55] whitespace-pre-wrap text-soft">
-            <Linkified text={meeting.description.replace(/<[^>]+>/g, "")} />
-          </p>
-        )}
-
-        {(meeting.meetUrl || meeting.htmlLink) && (
-          <div className="flex items-center gap-3 pt-1">
-            {meeting.meetUrl && (
-              <button
-                type="button"
-                onClick={() => openExternal(meeting.meetUrl as string)}
-                className="rounded-lg bg-green px-4 py-2 text-sm text-ink transition-colors hover:bg-green-hover"
-              >
-                Join the call
-              </button>
-            )}
-            {meeting.htmlLink && (
-              <button
-                type="button"
-                onClick={() => openExternal(meeting.htmlLink as string)}
-                className="rounded-[7px] border border-outline px-[13px] py-1.5 text-[13px] text-soft transition-colors hover:border-outline-hover hover:text-text"
-              >
-                Open in Google Calendar
-              </button>
-            )}
-          </div>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[19px] leading-[1.35] text-text">{meeting.title}</span>
+        <span className="fact text-[12px] text-muted">{timeSpan(meeting)}</span>
+        {meeting.location && (
+          <span className="fact text-[12px] text-faint">{meeting.location}</span>
         )}
       </div>
-    </div>
+
+      {others.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <span className="label text-[10px] tracking-[.12em] text-faint">With</span>
+          {others.map((attendee) => {
+            const response = RESPONSE_GLYPH[attendee.response ?? "needsAction"] ??
+              RESPONSE_GLYPH.needsAction;
+            return (
+              <div key={attendee.email} className="flex items-center gap-2.5">
+                <span className={`fact w-3 text-[12px] ${response.tone}`}>{response.glyph}</span>
+                <span className="text-[14px] text-soft">
+                  {attendee.name ?? attendee.email}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {meeting.description && (
+        <p className="m-0 max-h-44 overflow-y-auto text-[13px] leading-[1.55] whitespace-pre-wrap text-soft">
+          <Linkified text={meeting.description.replace(/<[^>]+>/g, "")} />
+        </p>
+      )}
+
+      {(meeting.meetUrl || meeting.htmlLink) && (
+        <div className="flex items-center gap-3 pt-1">
+          {meeting.meetUrl && (
+            <button
+              type="button"
+              onClick={() => openExternal(meeting.meetUrl as string)}
+              className="rounded-lg bg-green px-4 py-2 text-sm text-ink transition-colors hover:bg-green-hover"
+            >
+              Join the call
+            </button>
+          )}
+          {meeting.htmlLink && (
+            <button
+              type="button"
+              onClick={() => openExternal(meeting.htmlLink as string)}
+              className="rounded-[7px] border border-outline px-[13px] py-1.5 text-[13px] text-soft transition-colors hover:border-outline-hover hover:text-text"
+            >
+              Open in Google Calendar
+            </button>
+          )}
+        </div>
+      )}
+    </Sheet>
   );
 }

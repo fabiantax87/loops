@@ -1,3 +1,4 @@
+import { Sheet } from "./Sheet";
 import { useEffect, useState } from "react";
 import { useClock } from "../lib/ClockContext";
 import { type Instant, daysAgo, today } from "../lib/time";
@@ -242,16 +243,12 @@ export function SettingsSheet({
 function MainSheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   useEscape(onClose);
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/70 pt-[14vh]"
-      onMouseDown={onClose}
+    <Sheet
+      onClose={onClose}
+      backdrop="pt-[14vh]"
+      className="flex w-[520px] flex-col gap-6 p-6"
     >
-      <div
-        className="flex w-[520px] flex-col gap-6 rounded-xl border border-[#313734] bg-hover p-6 shadow-[0_22px_55px_rgba(0,0,0,.55)]"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        {children}
-      </div>
-    </div>
+      {children}
+    </Sheet>
   );
 }

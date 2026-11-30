@@ -1,3 +1,4 @@
+import { Sheet } from "../Sheet";
 import type { Block, BlockContent, DayCapacity } from "../../domain/calendar";
 import { dayLabel } from "../../domain/calendar";
 import {
@@ -168,7 +169,7 @@ export function WeekCapacity({ capacity }: { capacity: DayCapacity }) {
 
 /* ---- Sheets --------------------------------------------------------------- */
 
-function Sheet({
+function DetailSheet({
   width,
   onClose,
   children,
@@ -179,18 +180,14 @@ function Sheet({
 }) {
   useEscape(onClose);
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/70 pt-[18vh]"
-      onMouseDown={onClose}
+    <Sheet
+      onClose={onClose}
+      backdrop="pt-[18vh]"
+      style={{ width }}
+      className="flex flex-col gap-4 p-6"
     >
-      <div
-        style={{ width }}
-        className="flex flex-col gap-4 rounded-xl border border-[#313734] bg-hover p-6 shadow-[0_22px_55px_rgba(0,0,0,.55)]"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        {children}
-      </div>
-    </div>
+      {children}
+    </Sheet>
   );
 }
 
@@ -209,7 +206,7 @@ export function BookingDetail({
       ? dayLabel(day)
       : `${dayLabel(day)} · ${niceDay(booking.startDay)} – ${niceDay(booking.endDay)}`;
   return (
-    <Sheet width={440} onClose={onClose}>
+    <DetailSheet width={440} onClose={onClose}>
       <div className="flex flex-col gap-1">
         <span className="label text-faint">
           Productive booking{booking.draft ? " · draft" : ""}
@@ -255,7 +252,7 @@ export function BookingDetail({
         )}
         <span className="fact text-[11px] text-faint">read-only</span>
       </div>
-    </Sheet>
+    </DetailSheet>
   );
 }
 
@@ -298,7 +295,7 @@ export function DayTotalDetail({
     else onOpenBlock(line.block.content);
   };
   return (
-    <Sheet width={500} onClose={onClose}>
+    <DetailSheet width={500} onClose={onClose}>
       <div className="flex flex-col gap-1">
         <span className="label text-faint">Day total</span>
         <span className="text-[19px] leading-[1.35] text-text">
@@ -348,6 +345,6 @@ export function DayTotalDetail({
       <span className="fact text-[11px] text-faint">
         Tasks in the all-day shelf have no time and aren't counted.
       </span>
-    </Sheet>
+    </DetailSheet>
   );
 }

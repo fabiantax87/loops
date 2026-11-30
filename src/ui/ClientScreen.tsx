@@ -1,3 +1,4 @@
+import { Sheet } from "./Sheet";
 import { useState } from "react";
 import {
   clients as clientRepo,
@@ -412,22 +413,18 @@ function SmallSheet({
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/70 pt-[22vh]"
-      onMouseDown={onClose}
+    <Sheet
+      onClose={onClose}
+      backdrop="pt-[22vh]"
+      className="flex w-[520px] flex-col gap-4 p-6"
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onSave();
+        if (e.key === "Escape") onClose();
+      }}
     >
-      <div
-        className="flex w-[520px] flex-col gap-4 rounded-xl border border-[#313734] bg-hover p-6 shadow-[0_22px_55px_rgba(0,0,0,.55)]"
-        onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") onSave();
-          if (e.key === "Escape") onClose();
-        }}
-      >
-        <span className="label text-faint">{title}</span>
-        {children}
-      </div>
-    </div>
+      <span className="label text-faint">{title}</span>
+      {children}
+    </Sheet>
   );
 }
 
@@ -631,76 +628,72 @@ function ContactSheet({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/70 pt-[22vh]"
-      onMouseDown={onClose}
+    <Sheet
+      onClose={onClose}
+      backdrop="pt-[22vh]"
+      className="flex w-[520px] flex-col gap-4 p-6"
+      onKeyDown={(e) => {
+        if (e.key === "Enter") save();
+        if (e.key === "Escape") onClose();
+      }}
     >
-      <div
-        className="flex w-[520px] flex-col gap-4 rounded-xl border border-[#313734] bg-hover p-6 shadow-[0_22px_55px_rgba(0,0,0,.55)]"
-        onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") save();
-          if (e.key === "Escape") onClose();
-        }}
-      >
-        <span className="label text-faint">{contact ? "Edit contact" : "New contact"}</span>
-        <input
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Name"
-          className="w-full rounded-lg border border-outline bg-[#212624] px-3.5 py-3 text-[17px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
-        />
-        <input
-          value={detail}
-          onChange={(e) => setDetail(e.target.value)}
-          placeholder="What they do — “lead”, “legal” (optional)"
-          className="w-full rounded-lg border border-outline bg-[#212624] px-3.5 py-2.5 text-[15px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
-        />
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="someone@client.nl (optional)"
-          className="w-full rounded-lg border border-outline bg-[#212624] px-3.5 py-2.5 text-[15px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
-        />
-        {projects.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            {projects.map((project) => (
-              <button
-                key={project.id}
-                type="button"
-                onClick={() =>
-                  setProjectId(projectId === project.id ? null : project.id)
-                }
-                className={`rounded-md border px-[11px] py-1.5 text-[13px] transition-colors ${
-                  projectId === project.id
-                    ? "border-[#2f3532] bg-[#212624] text-text"
-                    : "border-outline text-sleeping hover:text-text"
-                }`}
-              >
-                {project.name}
-              </button>
-            ))}
-            <span className="fact text-[11px] text-faint">their project, if only one</span>
-          </div>
-        )}
-        <div className="flex items-center gap-4 pt-1">
-          <button
-            type="button"
-            onClick={save}
-            disabled={!usable}
-            className="rounded-lg bg-green px-4 py-2 text-sm text-ink transition-colors hover:bg-green-hover disabled:opacity-40"
-          >
-            {contact ? "Save" : "Add contact"}
-          </button>
-          <span className={`fact text-[11px] ${emailUsable ? "text-faint" : "text-amber"}`}>
-            {emailUsable
-              ? `⏎ ${contact ? "save" : "add"} · esc dismiss`
-              : "that doesn't read as an address"}
-          </span>
+      <span className="label text-faint">{contact ? "Edit contact" : "New contact"}</span>
+      <input
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Name"
+        className="w-full rounded-lg border border-outline bg-[#212624] px-3.5 py-3 text-[17px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
+      />
+      <input
+        value={detail}
+        onChange={(e) => setDetail(e.target.value)}
+        placeholder="What they do — “lead”, “legal” (optional)"
+        className="w-full rounded-lg border border-outline bg-[#212624] px-3.5 py-2.5 text-[15px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
+      />
+      <input
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        placeholder="someone@client.nl (optional)"
+        className="w-full rounded-lg border border-outline bg-[#212624] px-3.5 py-2.5 text-[15px] text-text outline-none placeholder:text-faint focus:border-outline-hover"
+      />
+      {projects.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {projects.map((project) => (
+            <button
+              key={project.id}
+              type="button"
+              onClick={() =>
+                setProjectId(projectId === project.id ? null : project.id)
+              }
+              className={`rounded-md border px-[11px] py-1.5 text-[13px] transition-colors ${
+                projectId === project.id
+                  ? "border-[#2f3532] bg-[#212624] text-text"
+                  : "border-outline text-sleeping hover:text-text"
+              }`}
+            >
+              {project.name}
+            </button>
+          ))}
+          <span className="fact text-[11px] text-faint">their project, if only one</span>
         </div>
+      )}
+      <div className="flex items-center gap-4 pt-1">
+        <button
+          type="button"
+          onClick={save}
+          disabled={!usable}
+          className="rounded-lg bg-green px-4 py-2 text-sm text-ink transition-colors hover:bg-green-hover disabled:opacity-40"
+        >
+          {contact ? "Save" : "Add contact"}
+        </button>
+        <span className={`fact text-[11px] ${emailUsable ? "text-faint" : "text-amber"}`}>
+          {emailUsable
+            ? `⏎ ${contact ? "save" : "add"} · esc dismiss`
+            : "that doesn't read as an address"}
+        </span>
       </div>
-    </div>
+    </Sheet>
   );
 }
