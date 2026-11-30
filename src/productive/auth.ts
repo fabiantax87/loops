@@ -1,4 +1,5 @@
 import type { SqlDriver } from "../db/driver";
+import { connectionsLive } from "../lib/runtime";
 import { meta, productiveBookings } from "../db/repo";
 import { identify } from "./api";
 
@@ -37,7 +38,7 @@ async function secret(op: "get" | "set" | "delete", value?: string): Promise<str
 }
 
 export async function isConnected(): Promise<boolean> {
-  if (!("__TAURI_INTERNALS__" in window)) return false;
+  if (!connectionsLive()) return false;
   try {
     return (await secret("get")) !== null;
   } catch {

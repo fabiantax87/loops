@@ -20,6 +20,7 @@ import {
   isConnected,
 } from "../google/auth";
 import { syncWindow } from "../google/sync";
+import { connectionsLive } from "../lib/runtime";
 import { useStore } from "./store";
 
 /**
@@ -28,7 +29,7 @@ import { useStore } from "./store";
  * the cache reads, the background sync, and the connection's lifecycle.
  *
  * The cache half works everywhere — the browser dev build renders seeded
- * meetings — while the sync half only exists inside Tauri.
+ * meetings — while the sync half only runs where connections are live.
  */
 
 export type SyncPhase = "disconnected" | "syncing" | "synced" | "error";
@@ -40,7 +41,7 @@ export interface CalendarConnection {
   lastSync: Instant | null;
   email: string | null;
   calendars: GoogleCalendar[];
-  /** False at localhost, where there is no keychain and no loopback. */
+  /** False at localhost and in dev builds, which show demo data instead. */
   available: boolean;
   /** A pasted client id and secret are on file, so Connect can be offered. */
   configured: boolean;
@@ -56,8 +57,6 @@ const WINDOW_DAYS = 56;
 /** Sync again before the anchor gets this close to the window's edge. */
 const EDGE_DAYS = 14;
 const RESYNC_MS = 5 * 60 * 1000;
-
-const inTauri = () => "__TAURI_INTERNALS__" in window;
 
 function windowFor(anchor: Day): { timeMin: Instant; timeMax: Instant } {
   return {
@@ -92,7 +91,7 @@ export function useCalendar(anchor: Day): CalendarConnection {
 
   const sync = useCallback(
     async (force: boolean): Promise<void> => {
-      if (!inTauri() || busy.current) return;
+      if (!connectionsLive() || busy.current) return;
       if (!(await isConnected())) {
         setPhase("disconnected");
         return;
@@ -127,7 +126,7 @@ export function useCalendar(anchor: Day): CalendarConnection {
   // The cache renders first, every time; a sync catches up behind it.
   useEffect(() => {
     void readCache().then(async () => {
-      if (inTauri() && (await isConnected())) {
+      if (connectionsLive() && (await isConnected())) {
         setPhase((current) => (current === "disconnected" ? "synced" : current));
       }
       void sync(false);
@@ -193,7 +192,7 @@ export function useCalendar(anchor: Day): CalendarConnection {
     lastSync,
     email,
     calendars,
-    available: inTauri(),
+    available: connectionsLive(),
     configured,
     saveClient,
     connect,

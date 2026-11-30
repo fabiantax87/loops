@@ -13,6 +13,7 @@ import {
 } from "../productive/auth";
 import { syncWindow } from "../productive/sync";
 import type { SyncPhase } from "./calendarSync";
+import { connectionsLive } from "../lib/runtime";
 import { useStore } from "./store";
 
 /**
@@ -28,7 +29,7 @@ export interface ProductiveConnection {
   phase: SyncPhase;
   lastSync: Instant | null;
   orgName: string | null;
-  /** False at localhost, where there is no keychain. */
+  /** False at localhost and in dev builds, which show demo data instead. */
   available: boolean;
   /** The token was rejected or removed after a successful sync once. */
   wasConnected: boolean;
@@ -40,8 +41,6 @@ export interface ProductiveConnection {
 const WINDOW_DAYS = 56;
 const EDGE_DAYS = 14;
 const RESYNC_MS = 5 * 60 * 1000;
-
-const inTauri = () => "__TAURI_INTERNALS__" in window;
 
 export function useProductive(anchor: Day): ProductiveConnection {
   const { db } = useStore();
@@ -67,7 +66,7 @@ export function useProductive(anchor: Day): ProductiveConnection {
 
   const sync = useCallback(
     async (force: boolean): Promise<void> => {
-      if (!inTauri() || busy.current) return;
+      if (!connectionsLive() || busy.current) return;
       if (!(await isConnected())) {
         setPhase("disconnected");
         return;
@@ -99,7 +98,7 @@ export function useProductive(anchor: Day): ProductiveConnection {
 
   useEffect(() => {
     void readCache().then(async () => {
-      if (inTauri() && (await isConnected())) {
+      if (connectionsLive() && (await isConnected())) {
         setPhase((current) => (current === "disconnected" ? "synced" : current));
       }
       void sync(false);
@@ -141,14 +140,14 @@ export function useProductive(anchor: Day): ProductiveConnection {
     await sync(true);
   }, [sync]);
 
-  // The browser build has no keychain, so its seeded bookings count as synced.
-  const live = !inTauri() || phase !== "disconnected";
+  // Without live connections the seeded bookings count as synced.
+  const live = !connectionsLive() || phase !== "disconnected";
   return {
     bookings: live ? cached : [],
     phase,
     lastSync,
     orgName,
-    available: inTauri(),
+    available: connectionsLive(),
     wasConnected: lastSync !== null,
     connect,
     disconnect,

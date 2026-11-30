@@ -71,7 +71,7 @@ function ServiceRow({
             connected && status.trouble ? "text-amber" : "text-faint"
           }`}
         >
-          {!available ? "demo data at localhost" : connected ? status.text : what}
+          {!available ? "demo data" : connected ? status.text : what}
         </span>
       </div>
       {available && (

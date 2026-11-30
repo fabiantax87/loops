@@ -12,6 +12,7 @@ import { syncPulls } from "../github/sync";
 import { useClock } from "../lib/ClockContext";
 import type { Instant } from "../lib/time";
 import type { SyncPhase } from "./calendarSync";
+import { connectionsLive } from "../lib/runtime";
 import { useStore } from "./store";
 
 /**
@@ -26,7 +27,7 @@ export interface GithubConnection {
   phase: SyncPhase;
   lastSync: Instant | null;
   login: string | null;
-  /** False at localhost, where there is no keychain. */
+  /** False at localhost and in dev builds, which show demo data instead. */
   available: boolean;
   connect: (token: string) => Promise<void>;
   disconnect: () => Promise<void>;
@@ -34,8 +35,6 @@ export interface GithubConnection {
 }
 
 const RESYNC_MS = 5 * 60 * 1000;
-
-const inTauri = () => "__TAURI_INTERNALS__" in window;
 
 export function useGithub(): GithubConnection {
   const { db, reload } = useStore();
@@ -51,7 +50,7 @@ export function useGithub(): GithubConnection {
   }, [db]);
 
   const sync = useCallback(async (): Promise<void> => {
-    if (!inTauri() || busy.current) return;
+    if (!connectionsLive() || busy.current) return;
     if (!(await isConnected())) {
       setPhase("disconnected");
       return;
@@ -96,7 +95,7 @@ export function useGithub(): GithubConnection {
     phase,
     lastSync,
     login,
-    available: inTauri(),
+    available: connectionsLive(),
     connect,
     disconnect,
     syncNow: sync,

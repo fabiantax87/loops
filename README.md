@@ -23,6 +23,11 @@ pnpm seed --reset  # …throwing away whatever was in there first
 queries — only the database is different (sql.js in the tab instead of SQLite on
 disk). `pnpm seed` refuses to touch a database that already has clients in it.
 
+A dev build never reaches Google, Productive or GitHub and never opens the
+keychain, so it does not ask for your password: it shows what the dev database
+holds, which `pnpm seed` fills with demo meetings, bookings and pull requests.
+To work on a connection itself, run `VITE_LIVE_CONNECTIONS=1 pnpm tauri dev`.
+
 ## How it is put together
 
 **Three kinds of item.** A **todo** always has a deadline; the day after

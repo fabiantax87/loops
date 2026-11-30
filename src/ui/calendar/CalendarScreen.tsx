@@ -303,7 +303,7 @@ export function CalendarScreen({ onOpenSettings }: { onOpenSettings: () => void 
             Google Calendar
           </span>
           {!connection.available ? (
-            <span className="fact text-[11px] text-faint">demo data at localhost</span>
+            <span className="fact text-[11px] text-faint">demo data</span>
           ) : connection.phase === "disconnected" ? (
             <button
               type="button"
@@ -336,7 +336,7 @@ export function CalendarScreen({ onOpenSettings }: { onOpenSettings: () => void 
             Productive
           </span>
           {!productive.available ? (
-            <span className="fact text-[11px] text-faint">demo data at localhost</span>
+            <span className="fact text-[11px] text-faint">demo data</span>
           ) : productive.phase === "disconnected" ? (
             productive.wasConnected ? (
               <>
