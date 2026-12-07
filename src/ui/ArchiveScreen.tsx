@@ -2,6 +2,7 @@ import { useState } from "react";
 import { buildArchive } from "../domain/archive";
 import { useClock } from "../lib/ClockContext";
 import { useSnapshot } from "../state/store";
+import { FilterChip } from "./primitives";
 
 /**
  * Everything finished, closed, or decided against — grouped like a diary,
@@ -73,27 +74,5 @@ export function ArchiveScreen() {
         </div>
       )}
     </div>
-  );
-}
-
-function FilterChip({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`text-sm transition-colors ${
-        active ? "text-text" : "text-sleeping hover:text-soft"
-      }`}
-    >
-      {label}
-    </button>
   );
 }

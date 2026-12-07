@@ -119,6 +119,7 @@ export function Rail({
           active={screen.name === "calendar"}
           onClick={() => go({ name: "calendar" })}
         />
+        <NavItem label="Board" active={screen.name === "board"} onClick={() => go({ name: "board" })} />
         <NavItem
           label="Archive"
           active={screen.name === "archive"}

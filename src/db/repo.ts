@@ -459,7 +459,7 @@ export const items = {
     const before = await readItem(db, id);
     await db.execute(
       `UPDATE items
-         SET kind = 'idea', deadline = NULL, checkin_on = NULL,
+         SET kind = 'idea', deadline = NULL, checkin_on = NULL, checkin_time = NULL,
              idea_since = ?, updated_at = ?
        WHERE id = ?`,
       [before.ideaSince ?? toDay(new Date(before.createdAt)), nowInstant(clock), id],
@@ -509,6 +509,28 @@ export const items = {
              checkin_time = NULL, updated_at = ?
        WHERE id = ?`,
       [deadline, deadlineTime, nowInstant(clock), id],
+    );
+  },
+
+  /**
+   * "Now it's their move" — my part is done and the next step is theirs. The
+   * mirror of `myMove`: the item becomes a waiting-on sent today, its deadline
+   * goes, and the chasing starts from nothing. A check-in is optional.
+   */
+  async theirMove(
+    db: SqlDriver,
+    clock: Clock,
+    id: number,
+    checkinOn: Day | null = null,
+    checkinTime: string | null = null,
+  ): Promise<void> {
+    await db.execute(
+      `UPDATE items
+         SET kind = 'waiting', sent_on = ?, deadline = NULL, deadline_time = NULL,
+             checkin_on = ?, checkin_time = ?, last_chased_on = NULL, chase_count = 0,
+             updated_at = ?
+       WHERE id = ?`,
+      [today(clock), checkinOn, checkinOn ? checkinTime : null, nowInstant(clock), id],
     );
   },
 

@@ -228,3 +228,26 @@ export function Band({
     </section>
   );
 }
+
+/** One word in a row of filters — the chosen one is simply brighter. */
+export function FilterChip({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`text-sm transition-colors ${
+        active ? "text-text" : "text-sleeping hover:text-soft"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}

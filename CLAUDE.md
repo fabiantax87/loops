@@ -21,7 +21,7 @@ Never use port 3000. Stop any dev server you start.
 - `src/domain/` holds all logic as pure functions of the `Snapshot`. Screens
   call a `build…` function and render the result; they don't decide anything.
 - `src/ui/` holds screens and shared primitives. `src/ui/calendar/` is the
-  calendar.
+  calendar, `src/ui/board/` the board.
 - `src/db/repo.ts` is the only place that writes SQL.
 - A new migration goes in `src-tauri/migrations/` and is registered in both
   `src-tauri/src/lib.rs` and `src/db/migrations.ts`. Never edit a shipped one.

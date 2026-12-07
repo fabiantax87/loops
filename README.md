@@ -2,8 +2,9 @@
 
 A single-user desktop app for the things a calendar can't hold: the deadlines
 you owe, the answers you're waiting on, and the ideas you'd get to on a quiet
-day. An awareness layer, not an execution layer — no sprints, no boards, no
-sub-tasks. You read it in the morning; a good day is a short page.
+day. An awareness layer, not an execution layer — no sprints, no sub-tasks,
+no statuses to maintain. You read it in the morning; a good day is a short
+page.
 
 Tauri 2 · React · TypeScript · SQLite. All local: no accounts of its own, and
 the only network traffic is three read-only integrations you opt into.
@@ -38,7 +39,9 @@ started first, each with "Do it today" and "Not relevant". A **waiting-on** is
 their move: an optional check-in day says when to go chasing, chasing buys
 another wait (the window you first gave it, kept between two and fourteen
 days), and "They replied" either settles it or turns it into a todo (deadline
-required).
+required). The other way round, a todo or an idea dragged to the board's
+Waiting column becomes a waiting-on sent that day, with a check-in if you
+give one.
 
 **Ideas are chosen once a day.** The three for a quiet day are picked in the
 morning and stored (`app_meta.ideas_of_day`), so a restart doesn't reshuffle
@@ -68,7 +71,7 @@ browser.
 | Where | What lives there |
 | --- | --- |
 | `src-tauri/migrations/` | The schema. One source of truth, run by Rust in the app and by `src/db/migrations.ts` in tests |
-| `src/domain/` | All the logic: the dashboard bands, idea selection, chase windows, the capture parser, the calendar's capacity |
+| `src/domain/` | All the logic: the dashboard bands, idea selection, chase windows, the capture parser, the calendar's capacity, the board's columns and what a drop writes |
 | `src/google/`, `src/productive/`, `src/github/` | The three read-only integrations: auth, the API calls, and a sync each |
 | `src/db/` | The `SqlDriver` seam and its three implementations (Tauri, `node:sqlite`, sql.js) |
 | `src/ui/` | Screens and the handful of primitives they share |
@@ -127,6 +130,18 @@ anything new should look.
   timed todos and check-ins sit on the hour grid (drag to move, drag the
   bottom edge to resize), untimed ones in the all-day shelf, and the capacity
   strip sits above.
+- **Board**: everything open, whatever its date, across all clients and
+  filterable by one. A column per kind — Ideas / Todos / Waiting on them —
+  ordered as on the client page, and a card per item: title, where it lives,
+  one fact about time. Clicking a card opens a sheet with the verbs its row
+  would carry. Dragging it to another column changes its kind: an idea
+  becomes a picked-up todo, anything can go back to an idea, a waiting-on
+  dropped on Todos asks for the required deadline, and a drop on Waiting
+  offers a check-in. The Done lane lists nothing; a card dropped there is
+  closed (a waiting-on as replied, the rest as done) and lands in the
+  archive. Order inside a column is derived, never dragged. Columns keep
+  their width; in a window too narrow for them the board scrolls sideways,
+  with its header and the Done lane staying put.
 - **Archive**: everything closed (`done` / `replied` / `dropped`), grouped
   This week / by month, filterable by client.
 - **Capture**: one input and a Todo / Idea / Waiting-on toggle (⌥1/2/3). A

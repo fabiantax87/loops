@@ -1,5 +1,5 @@
 import type { Clock } from "../lib/clock";
-import { daysBetween, instantToDay, today } from "../lib/time";
+import { type Day, daysBetween, instantToDay, today } from "../lib/time";
 import {
   contactById,
   contactsOf,
@@ -55,6 +55,35 @@ export interface ClientPageModel {
   pulls: PullGroup[];
 }
 
+/**
+ * The one fact about time an open item carries on a list of everything —
+ * the client page and the board both read it here, so they cannot disagree.
+ * Red is a todo past its deadline; amber is a check-in that has arrived.
+ */
+export function itemFact(item: Item, now: Day, chaseDue: boolean): TimeFact | null {
+  if (item.kind === "todo") {
+    if (item.deadline === null) return { text: "picked up", tone: "grey" };
+    if (item.deadline < now) {
+      return { text: `${countOf(daysBetween(item.deadline, now), "day")} past`, tone: "red" };
+    }
+    return item.deadline === now
+      ? { text: "today", tone: "grey" }
+      : { text: niceDay(item.deadline), tone: "grey" };
+  }
+  if (item.kind === "waiting") {
+    if (chaseDue) return { text: "check-in passed", tone: "amber" };
+    if (!item.checkinOn) return { text: "no check-in", tone: "grey" };
+    return {
+      text:
+        item.checkinOn === now
+          ? `check in today${item.checkinTime ? ` · ${item.checkinTime}` : ""}`
+          : `check in ${niceDay(item.checkinOn)}`,
+      tone: "grey",
+    };
+  }
+  return item.ideaSince ? { text: `noted ${noteDay(item.ideaSince)}`, tone: "grey" } : null;
+}
+
 export function buildClientPage(
   snapshot: Snapshot,
   clock: Clock,
@@ -86,31 +115,7 @@ export function buildClientPage(
   const row = (item: Item): ClientItemRow => {
     const critical = item.kind === "todo" && item.deadline !== null && item.deadline < now;
     const due = chases.has(item.id);
-    let fact: TimeFact | null = null;
-    if (item.kind === "todo") {
-      fact =
-        item.deadline === null
-          ? { text: "picked up", tone: "grey" }
-          : critical
-            ? { text: `${countOf(daysBetween(item.deadline, now), "day")} past`, tone: "red" }
-            : item.deadline === now
-              ? { text: "today", tone: "grey" }
-              : { text: niceDay(item.deadline), tone: "grey" };
-    } else if (item.kind === "waiting") {
-      fact = due
-        ? { text: "check-in passed", tone: "amber" }
-        : item.checkinOn
-          ? {
-              text:
-                item.checkinOn === now
-                  ? `check in today${item.checkinTime ? ` · ${item.checkinTime}` : ""}`
-                  : `check in ${niceDay(item.checkinOn)}`,
-              tone: "grey",
-            }
-          : { text: "no check-in", tone: "grey" };
-    } else if (item.ideaSince) {
-      fact = { text: `noted ${noteDay(item.ideaSince)}`, tone: "grey" };
-    }
+    const fact = itemFact(item, now, due);
     const notes: string[] = [];
     if (item.kind === "waiting") {
       const asked = item.sentOn ? `asked ${noteDay(item.sentOn)}` : null;

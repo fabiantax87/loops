@@ -2,5 +2,6 @@
 export type Screen =
   | { name: "today" }
   | { name: "calendar" }
+  | { name: "board" }
   | { name: "client"; clientId: number }
   | { name: "archive" };

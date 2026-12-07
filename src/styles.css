@@ -73,6 +73,7 @@ a[href] {
 /* A desktop app, not a document: no text selection or rubber-banding unless a
    field asks for it. */
 body {
+  -webkit-user-select: none;
   user-select: none;
   overscroll-behavior: none;
 }
@@ -80,6 +81,7 @@ body {
 input,
 textarea,
 [contenteditable] {
+  -webkit-user-select: text;
   user-select: text;
 }
 

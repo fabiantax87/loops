@@ -14,6 +14,7 @@ import { NewClientSheet } from "./ui/NewClientSheet";
 import { Rail } from "./ui/Rail";
 import { SettingsSheet } from "./ui/SettingsSheet";
 import { ArchiveScreen } from "./ui/ArchiveScreen";
+import { BoardScreen } from "./ui/board/BoardScreen";
 import { CalendarScreen } from "./ui/calendar/CalendarScreen";
 import { ClientScreen } from "./ui/ClientScreen";
 import { TodayScreen } from "./ui/TodayScreen";
@@ -100,11 +101,15 @@ function Workspace() {
         {/* items-start matters: as a stretched flex item the reading column
             would be pinned to the viewport height and its content would
             overflow past its own bottom padding. */}
-        <main className="flex min-w-0 flex-1 items-start justify-center overflow-y-auto px-10">
+        {/* Safe centring: a screen wider than the window (the board) starts at
+            the left edge and scrolls, rather than losing its left half. */}
+        <main className="flex min-w-0 flex-1 items-start justify-center-safe overflow-y-auto px-10">
           {loading ? null : screen.name === "today" ? (
             <TodayScreen go={setScreen} onNewClient={() => setNaming(true)} />
           ) : screen.name === "calendar" ? (
             <CalendarScreen key={connectionsEpoch} />
+          ) : screen.name === "board" ? (
+            <BoardScreen />
           ) : screen.name === "client" ? (
             <ClientScreen
               clientId={screen.clientId}
