@@ -184,6 +184,21 @@ magick -size 256x256 xc:none -draw @assets/tray.mvg - |
   magick - -filter Lanczos -resize 44x44 src-tauri/icons/tray.png
 ```
 
+A dev build (`pnpm tauri dev`) swaps its Dock and ⌘-tab icon for
+`src-tauri/icons/dev.png`, the same icon with an amber DEV band, so it can be
+told from the installed app. It is set in `lib.rs` once the event loop is ready, debug builds
+only, and is not part of the bundle. Regenerate it after changing the icon:
+
+```sh
+cd src-tauri/icons
+magick icon.png \( +clone -alpha extract \) \( -size 512x512 xc:none \
+  -fill '#cf9a34' -draw 'rectangle 0,346 512,512' \
+  -font '/System/Library/Fonts/Supplemental/Arial Bold.ttf' -pointsize 84 \
+  -kerning 6 -fill '#0a0b0b' -gravity north -annotate +0+362 'DEV' \) \
+  -delete 1 -compose over -composite \( icon.png -alpha extract \) \
+  -compose CopyOpacity -composite dev.png
+```
+
 The menu-bar mark is separate and flat black: macOS treats it as a template
 image, tinting the alpha to match the bar, so colour there would be thrown away.
 

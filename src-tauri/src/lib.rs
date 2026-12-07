@@ -384,6 +384,22 @@ fn register_capture_shortcut(app: &tauri::AppHandle) -> Result<(), Box<dyn std::
     Ok(())
 }
 
+/// A dev build beside the installed app is the same icon twice in the Dock and
+/// in ⌘-tab. This gives the dev one its DEV band.
+#[cfg(all(debug_assertions, target_os = "macos"))]
+fn use_dev_icon() {
+    use objc2::AllocAnyThread;
+    use objc2_app_kit::{NSApplication, NSImage};
+
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        return;
+    };
+    let bytes = objc2_foundation::NSData::with_bytes(include_bytes!("../icons/dev.png"));
+    if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &bytes) {
+        unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&icon)) };
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -477,6 +493,12 @@ pub fn run() {
             if let tauri::RunEvent::ExitRequested { code: None, api, .. } = &event {
                 api.prevent_exit();
                 hide_main(app);
+            }
+            // Tauri puts the bundle icon on a dev build once the event loop
+            // is ready, so ours has to go on after that, not in setup.
+            #[cfg(all(debug_assertions, target_os = "macos"))]
+            if let tauri::RunEvent::Ready = &event {
+                use_dev_icon();
             }
             // Opening the app while it is already running in the tray — the
             // Dock icon, Spotlight, a double-click in Finder — lands here.

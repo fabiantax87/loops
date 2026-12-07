@@ -42,7 +42,9 @@ tauri-plugin-updater = "2"
 # For NSApplication::disableRelaunchOnLogin — keeps macOS session restore from
 # reopening the full window at login; the --hidden LaunchAgent is the only way in.
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder"] }
+# NSImage and NSData are only for the dev build's own Dock icon.
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSImage"] }
+objc2-foundation = { version = "0.3", features = ["NSData"] }
 
 
 # Keep the debug build cache small: line numbers in backtraces for our own
