@@ -10,6 +10,8 @@
     "tauri": "tauri",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
     "seed": "tsx src/dev/seed-app.ts",
     "bump": "node scripts/bump.mjs"
   },
@@ -30,6 +32,7 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2",
     "@types/node": "^26.4.0",
@@ -37,6 +40,7 @@
     "@types/react-dom": "^19.1.6",
     "@types/sql.js": "^1.4.11",
     "@vitejs/plugin-react": "^4.6.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "sql.js": "^1.14.2",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.12",
