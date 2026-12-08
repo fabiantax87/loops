@@ -15,7 +15,9 @@ the only network traffic is three read-only integrations you opt into.
 pnpm install
 pnpm tauri dev     # the app; frontend on port 3001 (never 3000)
 pnpm dev           # the UI alone in a browser, against a seeded throwaway database
-pnpm test          # vitest
+pnpm test          # vitest: logic, database, integrations
+pnpm test:e2e      # playwright: the screens, in Chromium and WebKit
+pnpm test:coverage # vitest with a coverage table
 pnpm seed          # fill the real app database with demo data
 pnpm seed --reset  # …throwing away whatever was in there first
 ```
@@ -76,6 +78,7 @@ browser.
 | `src/db/` | The `SqlDriver` seam and its three implementations (Tauri, `node:sqlite`, sql.js) |
 | `src/ui/` | Screens and the handful of primitives they share |
 | `src/dev/` | The seeded demo data, and the script that writes it into the real database |
+| `e2e/` | Playwright specs for the screens, run against the seeded browser build |
 | `assets/` | The icon source: `icon.svg` for the app, `tray.mvg` for the menu bar |
 
 **Borrowed data stays borrowed.** Google Calendar meetings and Productive
@@ -170,6 +173,28 @@ anything new should look.
 - **The schema keeps the kind rules.** CHECK constraints in `0005_items.sql`
   say an idea has no dates, a todo needs a deadline or a picked-up day, and a
   waiting-on knows when it was sent.
+
+## Tests
+
+Two layers, and a rule that every change brings its own.
+
+**vitest** (`pnpm test`) covers everything without a screen: the domain
+functions, every write in `src/db/repo.ts` against a real in-memory SQLite,
+and the three integrations with `fetch` faked. Tests sit beside the code as
+`*.test.ts`. Nothing in them reaches the network or the keychain, and time
+is a `ManualClock`, so they say the same thing on any day in any time zone.
+
+**Playwright** (`pnpm test:e2e`) covers the screens. It drives `pnpm dev`,
+the real UI on the seeded throwaway database, so each test starts from the
+same demo data. Specs live in `e2e/`. They run in two engines: Chromium, and
+WebKit, the family the app's own window belongs to on macOS, where pointer
+and selection quirks show up. The first run needs the browsers:
+`npx playwright install chromium webkit`. Tests run one at a time on
+purpose, so the whole suite takes several minutes; while working on one
+screen, run its file alone: `npx playwright test e2e/board.spec.ts`.
+
+Neither sees the Tauri window itself. Its size, the Dock icon, the tray, the
+global shortcut and the capture popup window are checked by hand.
 
 ## The icon
 
