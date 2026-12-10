@@ -52,11 +52,50 @@ test("an idea carried to Todos is picked up for today", async ({ page }) => {
   await expect(page.locator("main").getByText(IDEA, { exact: true })).toBeVisible();
 });
 
-test("a todo carried to Ideas loses its date", async ({ page }) => {
+test("a todo carried to Ideas keeps its date, and has the same one carried back", async ({ page }) => {
+  const fact = cards(page, "todo", LATE).locator("span.fact").last();
+  const before = (await fact.textContent()) ?? "";
+  expect(before).toMatch(/days? past/);
+
   await carry(page, cards(page, "todo", LATE), lane(page, "idea"));
 
   await expect(cards(page, "todo", LATE)).toHaveCount(0);
-  await expect(cards(page, "idea", LATE)).toContainText("noted");
+  const asIdea = cards(page, "idea", LATE);
+  await expect(asIdea).toContainText(before);
+  await expect(asIdea).not.toContainText("noted");
+  // Still late, so still the red card, and first in its column.
+  await expect(cards(page, "idea").first()).toContainText(LATE);
+  await expect(asIdea.locator("span.fact").last()).toHaveClass(/text-red/);
+
+  await carry(page, cards(page, "idea", LATE), lane(page, "todo"));
+
+  await expect(cards(page, "idea", LATE)).toHaveCount(0);
+  await expect(cards(page, "todo", LATE)).toContainText(before);
+  await expect(cards(page, "todo", LATE)).not.toContainText("picked up");
+});
+
+test("a todo due today carried to Ideas and back is still due today", async ({ page }) => {
+  await expect(cards(page, "todo", TODO)).toContainText("today");
+  await carry(page, cards(page, "todo", TODO), lane(page, "idea"));
+  await expect(cards(page, "idea", TODO)).toContainText("today");
+
+  await carry(page, cards(page, "idea", TODO), lane(page, "todo"));
+  await expect(cards(page, "todo", TODO)).toContainText("today");
+  await expect(cards(page, "todo", TODO)).not.toContainText("picked up");
+});
+
+test("an idea is given a date from its sheet, and has it taken off again", async ({ page }) => {
+  await cards(page, "idea", IDEA).click();
+  const sheet = page.locator(".fixed.inset-0").last();
+  await sheet.getByRole("button", { name: "Give it a date", exact: true }).click();
+  await sheet.getByRole("button", { name: /^Tomorrow/ }).click();
+
+  await expect(cards(page, "idea", IDEA)).not.toContainText("noted");
+  await cards(page, "idea", IDEA).click();
+  await page.locator(".fixed.inset-0").last().getByRole("button", { name: "Reschedule", exact: true }).click();
+  await page.getByRole("button", { name: "No date", exact: true }).click();
+
+  await expect(cards(page, "idea", IDEA)).toContainText("noted");
 });
 
 test("a waiting-on carried to Todos needs a deadline first", async ({ page }) => {

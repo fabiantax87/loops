@@ -453,7 +453,7 @@ test.describe("acting on a row", () => {
 
     await row(page, LEGAL).getByRole("button", { name: "Chase", exact: true }).click();
 
-    await expect(row(page, LEGAL)).toContainText(`check in ${await niceDay(page, 12)}`);
+    await expect(row(page, LEGAL)).toContainText(`check in ${await niceDay(page, 4)}`);
     await expect(row(page, LEGAL)).toContainText("chased three times");
     await expect(count(page, "Waiting on them")).toHaveText("1");
     await expect(count(page, "Waiting on them")).not.toHaveClass(/text-amber/);
@@ -529,11 +529,41 @@ test.describe("acting on a row", () => {
     await expect(archived(page, HEARS)).toContainText("dropped");
   });
 
-  test("an idea's menu only edits and moves", async ({ page }) => {
+  test("an idea's menu edits, moves, and offers it a date", async ({ page }) => {
     await openClient(page, "Eastmoor");
     await tab(page, "Ideas").click();
     await row(page, HEARS).getByRole("button", { name: "More", exact: true }).click();
-    await expect(menuOf(row(page, HEARS))).toHaveText(["Edit…", "Move…"]);
+    await expect(menuOf(row(page, HEARS))).toHaveText(["Edit…", "Move…", "Give it a date…"]);
+  });
+
+  test("an idea given a date says so on its row, and can lose it again", async ({ page }) => {
+    await openClient(page, "Eastmoor");
+    await tab(page, "Ideas").click();
+    await expect(count(page, "Ideas")).not.toHaveClass(/text-red/);
+
+    await choose(row(page, HEARS), "Give it a date…");
+    await row(page, HEARS).getByRole("button", { name: /^Tomorrow/ }).click();
+    await expect(row(page, HEARS)).toContainText(await niceDay(page, 1));
+    await expect(row(page, HEARS).getByRole("button", { name: "Do it today" })).toBeVisible();
+    await expect(count(page, "Ideas")).not.toHaveClass(/text-red/);
+
+    await choose(row(page, HEARS), "Reschedule…");
+    await row(page, HEARS).getByRole("button", { name: "No date" }).click();
+    await expect(row(page, HEARS)).not.toContainText(await niceDay(page, 1));
+  });
+
+  test("a late todo turned into an idea is the red card on the ideas tab", async ({ page }) => {
+    await openClient(page, "Eastmoor");
+    await choose(row(page, LATE), "Turn it into an idea");
+
+    await expect(panel(page).getByText(LATE, { exact: true })).toHaveCount(0);
+    await expect(count(page, "Ideas")).toHaveClass(/text-red/);
+    await tab(page, "Ideas").click();
+    // Late, so it leads the tab, with the way out a late todo has.
+    await expect(rowsOf(panel(page)).first()).toContainText(LATE);
+    await expect(row(page, LATE)).toContainText("past");
+    await expect(row(page, LATE).getByRole("button", { name: "Reschedule", exact: true })).toBeVisible();
+    await expect(projectLine(page, "Eastmoor Ember").locator("span").first()).toHaveClass(/bg-red/);
   });
 
   test("an item moved to another client leaves this page for that one", async ({ page }) => {
@@ -1070,13 +1100,54 @@ test.describe("the contact sheet", () => {
     await expect(row(page, IDA)).not.toContainText("Ida Sørensen");
   });
 
-  // The sheet lets a taken name through; the save then fails on the database's unique index without a word.
-  test.fixme("a client cannot have two contacts of one name", async ({ page }) => {
+  test("a client cannot have two contacts of one name", async ({ page }) => {
     await openClient(page, "Eastmoor");
     await openNew(page);
     await page.keyboard.type("sanne de vries");
 
     await expect(sheet(page).getByRole("button", { name: "Add contact" })).toBeDisabled();
+  });
+
+  test("a taken name says so, and ⏎ does not add it", async ({ page }) => {
+    await openClient(page, "Eastmoor");
+    await openNew(page);
+    await page.keyboard.type(" Sanne de Vries ");
+    await expect(
+      sheet(page).getByText("this client already has a contact by that name"),
+    ).toHaveClass(/text-amber/);
+    await page.keyboard.press("Enter");
+    await expect(sheet(page)).toBeVisible();
+
+    // Another client's contact is nobody's business here.
+    await sheet(page).getByPlaceholder("Name", { exact: true }).fill("Ida Sørensen");
+    await expect(sheet(page).getByText("⏎ add · esc dismiss")).toBeVisible();
+    await expect(sheet(page).getByRole("button", { name: "Add contact" })).toBeEnabled();
+  });
+
+  test("editing a contact without changing the name still saves", async ({ page }) => {
+    await openClient(page, "Eastmoor");
+    await contact(page, "Sanne de Vries").click();
+    await card(page, "Sanne de Vries").getByRole("button", { name: "Edit" }).click();
+    await expect(sheet(page).getByText("⏎ save · esc dismiss")).toBeVisible();
+
+    await sheet(page).getByPlaceholder(WHAT).fill("counsel");
+    await sheet(page).getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect(sheet(page)).toHaveCount(0);
+    await contact(page, "Sanne de Vries").click();
+    await expect(card(page, "Sanne de Vries")).toContainText("counsel");
+  });
+
+  test("a contact cannot be renamed to a colleague's name", async ({ page }) => {
+    await openClient(page, "Eastmoor");
+    await contact(page, "Wende Prins").click();
+    await card(page, "Wende Prins").getByRole("button", { name: "Edit" }).click();
+    await sheet(page).getByPlaceholder("Name", { exact: true }).fill("joost bakker");
+
+    await expect(
+      sheet(page).getByText("this client already has a contact by that name"),
+    ).toBeVisible();
+    await expect(sheet(page).getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   });
 });
 

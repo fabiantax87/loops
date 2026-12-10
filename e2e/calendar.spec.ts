@@ -486,15 +486,51 @@ test.describe("tasks", () => {
     await expectNoSheet(page);
   });
 
-  test("a task turned into an idea leaves the calendar", async ({ page }) => {
+  test("a task turned into an idea keeps its place on the calendar", async ({ page }) => {
     const panel = await openTask(page, DECK);
     await panel.getByRole("button", { name: "Reschedule", exact: true }).click();
     await panel.getByRole("button", { name: "Turn it into an idea" }).click();
 
     await expectNoSheet(page);
-    await expect(block(page, DECK)).toHaveCount(0);
+    // Its day and its time came along.
+    await expect(block(page, DECK, day())).toContainText("15:30 – 16:15");
     await go(page, "Board");
     await expect(cards(page, "idea", DECK)).toBeVisible();
+  });
+
+  test("an idea with a time is dragged to another time like any task", async ({ page }) => {
+    const panel = await openTask(page, DECK);
+    await panel.getByRole("button", { name: "Reschedule", exact: true }).click();
+    await panel.getByRole("button", { name: "Turn it into an idea" }).click();
+    await expectNoSheet(page);
+
+    await drag(page, block(page, DECK), { dy: DAY_HOUR });
+    await expect(block(page, DECK, day())).toContainText("16:30 – 17:15");
+    await go(page, "Board");
+    await expect(cards(page, "idea", DECK)).toBeVisible();
+  });
+
+  test("an idea on the calendar can have its date taken off from the editor", async ({ page }) => {
+    const panel = await openTask(page, DECK);
+    await panel.getByRole("button", { name: "Reschedule", exact: true }).click();
+    await panel.getByRole("button", { name: "Turn it into an idea" }).click();
+    await expectNoSheet(page);
+
+    const again = await openTask(page, DECK);
+    await again.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "No date", exact: true }).click();
+
+    await expectNoSheet(page);
+    await expect(block(page, DECK)).toHaveCount(0);
+    await go(page, "Board");
+    await expect(cards(page, "idea", DECK)).toContainText("noted");
+  });
+
+  test("a todo's editor offers no way to take its deadline off", async ({ page }) => {
+    const panel = await openTask(page, DECK);
+    await panel.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(page.getByText("Edit task")).toBeVisible();
+    await expect(page.getByRole("button", { name: "No date", exact: true })).toHaveCount(0);
   });
 
   test("an overdue task says so when opened", async ({ page }) => {
@@ -859,8 +895,7 @@ test.describe("dragging", () => {
     await expect(panel).toContainText(`${await niceDay(page, target)} · ${task.time}`);
   });
 
-  // Only vertical travel lifts a block (useBlockDrag.ts, `lifted`), so a level drag counts as a click.
-  test.fixme("a dead-level sideways drag moves the task too", async ({ page }) => {
+  test("a dead-level sideways drag moves the task too", async ({ page }) => {
     const { task, target } = await carryToNeighbour(page, 0);
 
     await expect(block(page, task.title, target)).toBeVisible();

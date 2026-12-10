@@ -383,25 +383,81 @@ test.describe("the new client sheet", () => {
     await expect(clientNav(page, "Harbour & Co").locator("span").first()).toHaveClass(/bg-green/);
   });
 
-  // Save fails on the clients unique index and the sheet says nothing at all.
-  test.fixme("a name that is already a client's is refused with a reason", async ({ page }) => {
-    await name(page, "kestrel");
-    await sheet(page).getByRole("button", { name: "Save client" }).click();
+  test("a name that is already a client's is refused with a reason", async ({ page }) => {
+    await open(page);
+    await page.keyboard.type(" kestrel ");
+    await expect(sheet(page).getByText("there is already a client by that name")).toHaveClass(
+      /text-amber/,
+    );
+    await expect(sheet(page).getByText("⏎ continue")).toHaveCount(0);
 
-    await expect(sheet(page).getByText(/already/)).toBeVisible();
+    // ⏎ does not move on, so there is no save to reach.
+    await page.keyboard.press("Enter");
+    await expect(sheet(page).getByPlaceholder(NAME)).toBeFocused();
+    await expect(sheet(page).getByRole("button", { name: "Save client" })).toHaveCount(0);
+
+    // A name of its own goes through as before.
+    await page.keyboard.type("Two");
+    await expect(sheet(page).getByText(/already/)).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(sheet(page).getByPlaceholder(PROJECT)).toBeFocused();
   });
 
-  // The second insert trips the unique index after the client is written: the sheet stays open, the client exists.
-  test.fixme("the same project typed twice does not leave a half-made client", async ({ page }) => {
+  test("an archived client's name is taken too", async ({ page }) => {
+    await openClient(page, "Northlight");
+    await choose(main(page).locator("header"), "Archive client");
+    await expect(clientNav(page, "Northlight")).toHaveCount(0);
+
+    await open(page);
+    await page.keyboard.type("northlight");
+    await expect(sheet(page).getByText("there is already a client by that name")).toBeVisible();
+  });
+
+  test("the same project typed twice does not leave a half-made client", async ({ page }) => {
     await name(page, "Harbour & Co");
     await page.keyboard.type("Webshop");
     await page.keyboard.press("Enter");
     await page.keyboard.type("webshop");
     await page.keyboard.press("Enter");
-    await sheet(page).getByRole("button", { name: "Save client" }).click();
+
+    // The repeat is named and the save held back: nothing is written.
+    const save = sheet(page).getByRole("button", { name: "Save client" });
+    await expect(save).toBeDisabled();
+    await expect(sheet(page).getByText("“webshop” is listed twice as a project")).toHaveClass(
+      /text-amber/,
+    );
+    await expect(clientNav(page, "Harbour & Co")).toHaveCount(0);
+
+    await sheet(page).getByRole("button", { name: "Remove" }).nth(1).click();
+    await expect(sheet(page).getByText(/listed twice/)).toHaveCount(0);
+    await save.click();
 
     await expect(sheet(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Harbour & Co");
     await expect(main(page).getByText("0 open")).toHaveCount(1);
+  });
+
+  test("the same contact typed twice does not leave a half-made client", async ({ page }) => {
+    await name(page, "Harbour & Co");
+    await person(page).fill("Mila Koster");
+    await person(page).press("Enter");
+    // The second one is still in its row, never entered: it counts all the same.
+    await person(page).fill("mila koster");
+
+    const save = sheet(page).getByRole("button", { name: "Save client" });
+    await expect(save).toBeDisabled();
+    await expect(sheet(page).getByText("“mila koster” is listed twice as a contact")).toHaveClass(
+      /text-amber/,
+    );
+    await expect(clientNav(page, "Harbour & Co")).toHaveCount(0);
+
+    await person(page).fill("Mila Kosters");
+    await save.click();
+
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Harbour & Co");
+    await expect(main(page).locator("button[aria-expanded]")).toHaveText([
+      "Mila Koster",
+      "Mila Kosters",
+    ]);
   });
 });

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { archived, go, openApp, row } from "./helpers";
+import { archived, cards, carry, go, lane, openApp, row } from "./helpers";
 import {
   BRAM,
   DAY_FIELD,
@@ -14,6 +14,7 @@ import {
   SHIP,
   band,
   choose,
+  clientNav,
   daysToMonday,
   formatDay,
   main,
@@ -346,14 +347,37 @@ test.describe("rescheduling", () => {
     await expect(archived(page, LATE)).toContainText("done");
   });
 
-  test("Turn it into an idea takes the date away", async ({ page }) => {
+  test("Turn it into an idea keeps the date, so it stays critical", async ({ page }) => {
+    const before = await row(page, LATE).textContent();
     await openPopover(page);
     await row(page, LATE).getByRole("button", { name: "Turn it into an idea" }).click();
+
+    // Still late, so still here, reading exactly as it did.
+    await expect(rowsOf(band(page, CRITICAL))).toContainText([LATE]);
+    expect(await row(page, LATE).textContent()).toBe(before);
+    // It is an idea now: there is nothing to turn it into, and its date can come off.
+    await openPopover(page);
+    await expect(row(page, LATE).getByRole("button", { name: "Turn it into an idea" })).toHaveCount(0);
+    await expect(row(page, LATE).getByRole("button", { name: "No date" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await openClient(page, "Eastmoor");
+    await expect(panel(page).getByText(LATE, { exact: true })).toHaveCount(0);
+    await tab(page, "Ideas").click();
+    await expect(panel(page).getByText(LATE, { exact: true })).toBeVisible();
+    await expect(row(page, LATE)).toContainText("past");
+  });
+
+  test("No date takes an idea's date off, and it leaves Today", async ({ page }) => {
+    await openPopover(page);
+    await row(page, LATE).getByRole("button", { name: "Turn it into an idea" }).click();
+    await openPopover(page);
+    await row(page, LATE).getByRole("button", { name: "No date" }).click();
     await expect(title(page, LATE)).toHaveCount(0);
 
     await openClient(page, "Eastmoor");
     await tab(page, "Ideas").click();
-    await expect(panel(page).getByText(LATE, { exact: true })).toBeVisible();
+    await expect(row(page, LATE)).not.toContainText("past");
     await expect(row(page, LATE).getByRole("button", { name: "Do it today" })).toBeVisible();
   });
 
@@ -441,13 +465,24 @@ test.describe("the ⋯ menus", () => {
     await expect(row(page, SHIP)).toContainText(await niceDay(page, 1));
   });
 
-  test("Turn it into an idea moves a todo to its client's ideas", async ({ page }) => {
+  test("Turn it into an idea files a todo under its client's ideas, still due today", async ({ page }) => {
     await choose(row(page, BRAM), "Turn it into an idea");
-    await expect(title(page, BRAM)).toHaveCount(0);
+    // Its date came along, so today still has it.
+    await expect(rowsOf(band(page, DUE))).toContainText([BRAM]);
+    await row(page, BRAM).getByRole("button", { name: "More", exact: true }).click();
+    await expect(menuOf(row(page, BRAM))).toHaveText([
+      "Edit…",
+      "Move…",
+      "Reschedule…",
+      "Drop it — not happening",
+    ]);
+    await page.keyboard.press("Escape");
 
     await openClient(page, "Kestrel");
     await tab(page, "Ideas").click();
     await expect(panel(page).getByText(BRAM, { exact: true })).toBeVisible();
+    await expect(row(page, BRAM)).toContainText("today");
+    await expect(row(page, BRAM).getByRole("button", { name: "Do it today" })).toBeVisible();
     // It was never picked up from an idea, so it does not claim to have been.
     await expect(row(page, BRAM)).not.toContainText("was in progress");
   });
@@ -466,10 +501,10 @@ test.describe("the ⋯ menus", () => {
     await choose(row(page, LATE_PR), "Drop it — not happening");
     await expect(title(page, LATE_PR)).toHaveCount(0);
     await choose(row(page, LATE_REVIEW), "Turn it into an idea");
-    await expect(title(page, LATE_REVIEW)).toHaveCount(0);
 
-    // With nothing late left, the red band is gone.
-    await expect(main(page).getByText(CRITICAL, { exact: true })).toHaveCount(0);
+    // Shelved with its date, it is still late: the red band keeps it, alone.
+    await expect(rowsOf(band(page, CRITICAL))).toContainText([LATE_REVIEW]);
+    await expect(rowsOf(band(page, CRITICAL))).toHaveCount(1);
 
     await go(page, "Archive");
     await expect(archived(page, LATE)).toContainText("done");
@@ -484,20 +519,21 @@ test.describe("waiting on them", () => {
     await expect(title(page, SANNE)).toHaveCount(0);
     await expect(rowsOf(band(page, CHASE))).toContainText([LEGAL]);
 
-    // Asked eight days ago with a check-in a week later: the next is in a week.
+    // Chased five days ago with a check-in four days later: the next is in four days.
     await openClient(page, "Eastmoor");
     await tab(page, "Waiting on them").click();
-    await expect(row(page, SANNE)).toContainText(`check in ${await niceDay(page, 7)}`);
+    await expect(row(page, SANNE)).toContainText(`check in ${await niceDay(page, 4)}`);
     await expect(row(page, SANNE)).toContainText("chased two times");
   });
 
-  test("a chase waits two weeks at most", async ({ page }) => {
+  test("a third chase waits the same window, not the time since it was asked", async ({ page }) => {
     await row(page, LEGAL).getByRole("button", { name: "Chase", exact: true }).click();
     await expect(title(page, LEGAL)).toHaveCount(0);
 
+    // Asked twelve days ago, last chased four days ago for a check-in today.
     await openClient(page, "Kestrel");
     await tab(page, "Waiting on them").click();
-    await expect(row(page, LEGAL)).toContainText(`check in ${await niceDay(page, 12)}`);
+    await expect(row(page, LEGAL)).toContainText(`check in ${await niceDay(page, 4)}`);
     await expect(row(page, LEGAL)).toContainText("chased three times");
   });
 
@@ -930,5 +966,38 @@ test.describe("the move sheet", () => {
 
     await expect(sheet(page)).toHaveCount(0);
     await expect(row(page, LEGAL)).toContainText("Kestrel · Kestrel Frontend");
+  });
+});
+
+test.describe("an idea with a date", () => {
+  test("a late todo carried to Ideas on the board is still in the critical band", async ({ page }) => {
+    const before = await row(page, LATE).textContent();
+    await go(page, "Board");
+    await carry(page, cards(page, "todo", LATE), lane(page, "idea"));
+    await expect(cards(page, "idea", LATE)).toBeVisible();
+
+    await go(page, "Today");
+    await expect(band(page, CRITICAL)).toContainText(LATE);
+    // The same card it was as a todo: the same words, the same red.
+    expect(await row(page, LATE).textContent()).toBe(before);
+    await expect(clientNav(page, "Eastmoor")).toContainText("late");
+  });
+
+  test("an idea given a date from its sheet shows on Today", async ({ page }) => {
+    await expect(title(page, ICONS)).toHaveCount(0);
+    await go(page, "Board");
+    await cards(page, "idea", ICONS).click();
+    await sheet(page).getByRole("button", { name: "Give it a date", exact: true }).click();
+    await sheet(page).getByRole("button", { name: /^Today/ }).click();
+    await expect(cards(page, "idea", ICONS)).toContainText("today");
+
+    await go(page, "Today");
+    await expect(rowsOf(band(page, DUE))).toContainText([ICONS]);
+    await expect(row(page, ICONS)).toContainText("today");
+    await expect(row(page, ICONS)).not.toContainText("picked up");
+
+    // Ticked off there, it is done like any other.
+    await tick(page, ICONS);
+    await expect(title(page, ICONS)).toHaveCount(0);
   });
 });
