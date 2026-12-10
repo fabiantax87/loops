@@ -12,6 +12,7 @@ import clientEmail0011 from "../../src-tauri/migrations/0011_client_email.sql?ra
 import bookingBudget0012 from "../../src-tauri/migrations/0012_booking_budget.sql?raw";
 import contactEmail0013 from "../../src-tauri/migrations/0013_contact_email.sql?raw";
 import github0014 from "../../src-tauri/migrations/0014_github.sql?raw";
+import ideaDates0015 from "../../src-tauri/migrations/0015_idea_dates.sql?raw";
 import type { SqlDriver } from "./driver";
 
 export interface Migration {
@@ -41,6 +42,7 @@ export const MIGRATIONS: Migration[] = [
   { version: 12, name: "bookings remember their budget", sql: bookingBudget0012 },
   { version: 13, name: "contacts learn an email address", sql: contactEmail0013 },
   { version: 14, name: "GitHub pull requests, per project", sql: github0014 },
+  { version: 15, name: "an idea may carry a date", sql: ideaDates0015 },
 ];
 
 export async function applyMigrations(driver: SqlDriver): Promise<number[]> {

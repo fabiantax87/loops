@@ -192,8 +192,7 @@ describe("the new-client sheet", () => {
     expect(shot.contacts).toEqual([]);
   });
 
-  // createFull is not atomic: the client and the rows before the clash stay written.
-  it.fails("does not leave half a client behind when a name was typed twice", async () => {
+  it("does not leave half a client behind when a name was typed twice", async () => {
     const before = await count("clients");
     const outcome = await clients
       .createFull(db, clock, {
@@ -214,6 +213,30 @@ describe("the new-client sheet", () => {
     } else {
       expect(shot.contacts.map((c) => c.name)).toContain("Sanne");
     }
+  });
+
+  it("refuses a project typed twice before anything is written", async () => {
+    const before = await loadSnapshot(db);
+    await expect(
+      clients.createFull(db, clock, {
+        name: "Kestrel",
+        projects: ["Webshop", " webSHOP "],
+        contacts: [{ name: "John" }],
+      }),
+    ).rejects.toThrow("two projects are named webSHOP");
+    expect(await loadSnapshot(db)).toEqual(before);
+  });
+
+  it("refuses a contact typed twice before anything is written", async () => {
+    const before = await loadSnapshot(db);
+    await expect(
+      clients.createFull(db, clock, {
+        name: "Kestrel",
+        projects: ["Webshop"],
+        contacts: [{ name: "John" }, { name: "Sanne" }, { name: " JOHN " }],
+      }),
+    ).rejects.toThrow("two contacts are named JOHN");
+    expect(await loadSnapshot(db)).toEqual(before);
   });
 });
 
@@ -803,7 +826,7 @@ describe("picking an idea up and putting it back", () => {
     expect(now.updatedAt).toBe(clock.now().toISOString());
   });
 
-  it("drops the deadline a picked-up idea was given when it goes back", async () => {
+  it("keeps the deadline a picked-up idea was given when it goes back", async () => {
     const id = await add("idea");
     await items.promote(db, clock, id);
     await items.reschedule(db, clock, id, "2026-09-10");
@@ -813,13 +836,13 @@ describe("picking an idea up and putting it back", () => {
     const now = await item(id);
     expect([now.kind, now.deadline, now.ideaSince, now.startedOn]).toEqual([
       "idea",
-      null,
+      "2026-09-10",
       "2026-09-03",
       "2026-09-03",
     ]);
   });
 
-  it("turns a todo that was never an idea into one aged from the day it was written", async () => {
+  it("turns a todo that was never an idea into one aged from the day it was written, its deadline kept", async () => {
     const id = await add("todo", { deadline: "2026-09-10" });
     clock.advance({ days: 12 });
 
@@ -828,7 +851,7 @@ describe("picking an idea up and putting it back", () => {
     const now = await item(id);
     expect([now.kind, now.deadline, now.ideaSince, now.startedOn]).toEqual([
       "idea",
-      null,
+      "2026-09-10",
       "2026-09-03",
       null,
     ]);
@@ -848,16 +871,69 @@ describe("picking an idea up and putting it back", () => {
     expect((await item(early)).ideaSince).toBe("2026-09-04");
   });
 
-  // demote clears deadline but not deadline_time, so the old moment returns with the next deadline.
-  it.fails("leaves no moment of the day on an idea that used to be a timed todo", async () => {
-    const id = await add("todo", { deadline: "2026-09-10", deadlineTime: "15:00" });
+  it("keeps a timed todo's deadline, time and length when it becomes an idea", async () => {
+    const id = await add("todo", {
+      deadline: "2026-09-10",
+      deadlineTime: "15:00",
+      durationMinutes: 45,
+    });
 
     await items.demote(db, clock, id);
-    expect((await item(id)).deadlineTime).toBeNull();
+
+    const now = await item(id);
+    expect([now.kind, now.deadline, now.deadlineTime, now.durationMinutes]).toEqual([
+      "idea",
+      "2026-09-10",
+      "15:00",
+      45,
+    ]);
+  });
+
+  it("brings it back as a todo with exactly the same deadline and time, on any later day", async () => {
+    const id = await add("todo", { deadline: "2026-09-10", deadlineTime: "15:00" });
+    await items.demote(db, clock, id);
+    // Well past the deadline: it must not land on the day it is picked up.
+    clock.advance({ days: 30 });
 
     await items.promote(db, clock, id);
-    await items.reschedule(db, clock, id, "2026-09-20");
-    expect((await item(id)).deadlineTime).toBeNull();
+
+    const now = await item(id);
+    expect([now.kind, now.deadline, now.deadlineTime]).toEqual(["todo", "2026-09-10", "15:00"]);
+    // It was not picked up dateless, so it is not marked as started.
+    expect(now.startedOn).toBeNull();
+    expect(now.ideaSince).toBe("2026-09-03");
+  });
+
+  it("promotes an idea given a date into a todo with that date", async () => {
+    const id = await add("idea");
+    await items.reschedule(db, clock, id, "2026-09-18", "09:30");
+
+    await items.promote(db, clock, id);
+
+    const now = await item(id);
+    expect([now.kind, now.deadline, now.deadlineTime, now.startedOn]).toEqual([
+      "todo",
+      "2026-09-18",
+      "09:30",
+      null,
+    ]);
+  });
+
+  it("promotes an idea without a date into the dateless picked-up todo, as before", async () => {
+    const id = await add("todo", { deadline: "2026-09-10", deadlineTime: "15:00" });
+    await items.demote(db, clock, id);
+    await items.clearDate(db, clock, id);
+    clock.advance({ days: 2 });
+
+    await items.promote(db, clock, id);
+
+    const now = await item(id);
+    expect([now.kind, now.deadline, now.deadlineTime, now.startedOn]).toEqual([
+      "todo",
+      null,
+      null,
+      "2026-09-05",
+    ]);
   });
 
   it("turns a waiting-on into an idea with no check-in left", async () => {
@@ -875,8 +951,69 @@ describe("picking an idea up and putting it back", () => {
     ]);
   });
 
+  it("leaves a waiting-on turned idea with no deadline either", async () => {
+    const id = await add("waiting", { checkinOn: "2026-09-08" });
+    await items.demote(db, clock, id);
+    expect((await item(id)).deadline).toBeNull();
+  });
+
   it("cannot demote an item that is not there", async () => {
     await expect(items.demote(db, clock, 999)).rejects.toThrow("no item 999");
+  });
+});
+
+describe("a date on an idea", () => {
+  it("is set by reschedule, with a time or without", async () => {
+    const id = await add("idea");
+    clock.advance({ minutes: 5 });
+
+    await items.reschedule(db, clock, id, "2026-09-12");
+    expect([(await item(id)).deadline, (await item(id)).deadlineTime]).toEqual(["2026-09-12", null]);
+
+    await items.reschedule(db, clock, id, "2026-09-14", "11:00");
+    const now = await item(id);
+    expect([now.kind, now.deadline, now.deadlineTime]).toEqual(["idea", "2026-09-14", "11:00"]);
+    expect(now.updatedAt).toBe(clock.now().toISOString());
+  });
+
+  it("is set by the calendar's schedule, day, moment and length together", async () => {
+    const id = await add("idea");
+    await items.setSchedule(db, clock, id, {
+      deadline: "2026-09-12",
+      deadlineTime: "14:00",
+      durationMinutes: 90,
+    });
+    const now = await item(id);
+    expect([now.kind, now.deadline, now.deadlineTime, now.durationMinutes]).toEqual([
+      "idea",
+      "2026-09-12",
+      "14:00",
+      90,
+    ]);
+  });
+
+  it("can be cleared again, day and time, leaving the idea as it was", async () => {
+    const id = await add("idea");
+    await items.reschedule(db, clock, id, "2026-09-12", "11:00");
+    clock.advance({ minutes: 5 });
+
+    await items.clearDate(db, clock, id);
+
+    const now = await item(id);
+    expect([now.kind, now.deadline, now.deadlineTime, now.ideaSince]).toEqual([
+      "idea",
+      null,
+      null,
+      "2026-09-03",
+    ]);
+    expect(now.updatedAt).toBe(clock.now().toISOString());
+  });
+
+  it("is never cleared from a todo", async () => {
+    const id = await add("todo", { deadline: "2026-09-10", deadlineTime: "15:00" });
+    await items.clearDate(db, clock, id);
+    const now = await item(id);
+    expect([now.kind, now.deadline, now.deadlineTime]).toEqual(["todo", "2026-09-10", "15:00"]);
   });
 });
 
@@ -970,8 +1107,7 @@ describe("chasing", () => {
     }
   });
 
-  // The window is re-derived from sent_on to the *current* check-in, which a chase has moved.
-  it.fails("still waits the first window on the second and third chase", async () => {
+  it("still waits the first window on the second and third chase", async () => {
     const id = await waitingFor(4);
     clock.advance({ days: 4 });
     expect(await checkinAfterChase(id)).toBe(4);
@@ -979,6 +1115,17 @@ describe("chasing", () => {
     expect(await checkinAfterChase(id)).toBe(4);
     clock.advance({ days: 4 });
     expect(await checkinAfterChase(id)).toBe(4);
+  });
+
+  it("still waits the first window after a chase made late", async () => {
+    const id = await waitingFor(4);
+    // Two days after the check-in passed, both times.
+    clock.advance({ days: 6 });
+    expect(await checkinAfterChase(id)).toBe(4);
+    expect((await item(id)).checkinOn).toBe("2026-09-13");
+    clock.advance({ days: 6 });
+    expect(await checkinAfterChase(id)).toBe(4);
+    expect((await item(id)).checkinOn).toBe("2026-09-19");
   });
 
   it("crosses a month end and a year end", async () => {
@@ -1250,6 +1397,48 @@ describe("the Google calendars", () => {
   });
 });
 
+describe("forgetting calendars that have left the account", () => {
+  beforeEach(async () => {
+    for (const id of ["primary", "work", "holidays"]) await googleCalendars.upsert(db, id, id);
+    for (const calendarId of ["primary", "work", "holidays"]) {
+      await googleEvents.replaceWindow(
+        db,
+        clock,
+        calendarId,
+        "2026-09-01T00:00:00.000Z",
+        "2026-10-01T00:00:00.000Z",
+        [meeting({ id: `in-${calendarId}`, calendarId })],
+      );
+    }
+  });
+
+  const calendars = async () => (await googleCalendars.list(db)).map((c) => c.id);
+  const events = async () =>
+    (await db.select<{ id: string }>("SELECT id FROM google_events ORDER BY id")).map((r) => r.id);
+
+  it("removes the ones not named, with their events, and says which", async () => {
+    await expect(googleCalendars.keepOnly(db, ["primary", "holidays"])).resolves.toEqual(["work"]);
+    expect(await calendars()).toEqual(["holidays", "primary"]);
+    expect(await events()).toEqual(["in-holidays", "in-primary"]);
+  });
+
+  it("leaves everything when all are named, and ignores a name it never had", async () => {
+    await expect(
+      googleCalendars.keepOnly(db, ["primary", "work", "holidays", "new@example.com"]),
+    ).resolves.toEqual([]);
+    expect(await calendars()).toEqual(["holidays", "primary", "work"]);
+    expect(await events()).toHaveLength(3);
+  });
+
+  it("keeps whether a remaining calendar was switched off", async () => {
+    await googleCalendars.setEnabled(db, "primary", false);
+    await googleCalendars.keepOnly(db, ["primary"]);
+    expect(await googleCalendars.list(db)).toEqual([
+      { id: "primary", summary: "primary", enabled: false },
+    ]);
+  });
+});
+
 describe("the Google events cache", () => {
   const MIN = "2026-09-01T00:00:00.000Z";
   const MAX = "2026-10-01T00:00:00.000Z";
@@ -1341,6 +1530,50 @@ describe("the Google events cache", () => {
       "the-14th",
       "the-15th",
     ]);
+  });
+
+  it("lists a meeting with no length inside its window, even at the window's first moment", async () => {
+    const at = (id: string, instant: string) => meeting({ id, start: instant, end: instant });
+    await googleEvents.replaceWindow(db, clock, "primary", "2026-01-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", [
+      at("before", "2026-09-13T23:59:00.000Z"),
+      at("first-moment", "2026-09-14T00:00:00.000Z"),
+      at("inside", "2026-09-14T10:00:00.000Z"),
+      at("at-the-end", "2026-09-15T00:00:00.000Z"),
+    ]);
+
+    expect(await ids("2026-09-14T00:00:00.000Z", "2026-09-15T00:00:00.000Z")).toEqual([
+      "first-moment",
+      "inside",
+    ]);
+  });
+
+  describe("a row cached with no end, from before such events were given one", () => {
+    beforeEach(async () => {
+      await googleEvents.replaceWindow(db, clock, "primary", MIN, MAX, [
+        meeting({ id: "stuck", start: "2026-09-14T08:00:00.000Z", end: null }),
+        meeting({ id: "ordinary" }),
+      ]);
+      expect(
+        await db.select("SELECT end_at FROM google_events WHERE id = 'stuck'"),
+      ).toEqual([{ end_at: null }]);
+    });
+
+    it("is listed inside its window, and not outside it", async () => {
+      expect((await ids()).sort()).toEqual(["ordinary", "stuck"]);
+      expect(await ids("2026-09-15T00:00:00.000Z", MAX)).toEqual([]);
+      expect(await ids(MIN, "2026-09-14T08:00:00.000Z")).toEqual([]);
+    });
+
+    it("is removed when its window is replaced", async () => {
+      await googleEvents.replaceWindow(db, clock, "primary", MIN, MAX, [meeting({ id: "ordinary" })]);
+      expect(await ids()).toEqual(["ordinary"]);
+      expect(await db.select("SELECT id FROM google_events WHERE id = 'stuck'")).toEqual([]);
+    });
+
+    it("is left alone by a window it is not in", async () => {
+      await googleEvents.replaceWindow(db, clock, "primary", MAX, "2026-11-01T00:00:00.000Z", []);
+      expect((await ids()).sort()).toEqual(["ordinary", "stuck"]);
+    });
   });
 
   it("hides the events of a calendar that is switched off, and shows them again", async () => {

@@ -90,11 +90,11 @@ describe("items", () => {
     await expect(insertItem({ client_id: c, deadline: null })).rejects.toThrow();
   });
 
-  it("refuses an idea carrying a date", async () => {
+  it("lets an idea carry a deadline, but never a check-in", async () => {
     const c = await client();
     await expect(
       insertItem({ client_id: c, kind: "idea", deadline: "2026-09-05" }),
-    ).rejects.toThrow();
+    ).resolves.toBeDefined();
     await expect(
       insertItem({ client_id: c, kind: "idea", deadline: null, checkin_on: "2026-09-05" }),
     ).rejects.toThrow();

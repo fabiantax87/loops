@@ -128,6 +128,22 @@ async function readItem(db: SqlDriver, id: number): Promise<Item> {
   return item(rows[0]);
 }
 
+/**
+ * The first name that appears twice in a list, blanks aside, compared the way
+ * the unique indexes compare: trimmed and case-blind.
+ */
+export function repeatedName(names: string[]): string | null {
+  const seen = new Set<string>();
+  for (const name of names) {
+    const trimmed = name.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return trimmed;
+    seen.add(key);
+  }
+  return null;
+}
+
 export const clients = {
   async create(db: SqlDriver, clock: Clock, name: string, notes?: string): Promise<number> {
     const at = nowInstant(clock);
@@ -141,6 +157,9 @@ export const clients = {
   /**
    * The new-client sheet saves a name, its projects, and its contacts in one
    * go. A contact's project is named, not id'd — the sheet only knows names.
+   * A project or a contact named twice would trip a unique index halfway
+   * through, with the client already written, so it is refused before the
+   * first write.
    */
   async createFull(
     db: SqlDriver,
@@ -151,6 +170,10 @@ export const clients = {
       contacts: { name: string; role?: string | null; projectName?: string | null }[];
     },
   ): Promise<number> {
+    const twiceProject = repeatedName(input.projects);
+    if (twiceProject) throw new Error(`two projects are named ${twiceProject}`);
+    const twiceContact = repeatedName(input.contacts.map((person) => person.name));
+    if (twiceContact) throw new Error(`two contacts are named ${twiceContact}`);
     const clientId = await clients.create(db, clock, input.name);
     const byName = new Map<string, number>();
     for (const name of input.projects) {
@@ -415,8 +438,9 @@ export const items = {
   },
 
   /**
-   * A new day for a todo — the way out of critical. A time given (or null)
-   * replaces the moment; left undefined, the moment it had comes along.
+   * A new day for a todo, or for an idea — the way out of critical. A time
+   * given (or null) replaces the moment; left undefined, the moment it had
+   * comes along.
    */
   async reschedule(
     db: SqlDriver,
@@ -439,27 +463,47 @@ export const items = {
   },
 
   /**
-   * "Do it today." The idea becomes a todo without a deadline — the one todo
-   * allowed to have none. It sits with today's work and cannot go critical
+   * An idea's date taken away again: it goes back to resting with the others.
+   * Only an idea can lose its date this way; a todo keeps its deadline.
+   */
+  async clearDate(db: SqlDriver, clock: Clock, id: number): Promise<void> {
+    await db.execute(
+      `UPDATE items SET deadline = NULL, deadline_time = NULL, updated_at = ?
+       WHERE id = ? AND kind = 'idea'`,
+      [nowInstant(clock), id],
+    );
+  },
+
+  /**
+   * "Do it today", or a card carried from Ideas to Todos. The deadline and its
+   * time are never touched: an idea with a date becomes a todo with exactly
+   * that date. Only an idea without one becomes the todo allowed to have
+   * none — picked up today, sitting with today's work, unable to go critical
    * until it is given a date.
    */
   async promote(db: SqlDriver, clock: Clock, id: number): Promise<void> {
     await db.execute(
-      `UPDATE items SET kind = 'todo', started_on = ?, updated_at = ? WHERE id = ?`,
+      `UPDATE items
+         SET kind = 'todo',
+             started_on = CASE WHEN deadline IS NULL THEN ? ELSE started_on END,
+             updated_at = ?
+       WHERE id = ?`,
       [today(clock), nowInstant(clock), id],
     );
   },
 
   /**
-   * Back to an idea. The date goes; the idea's age survives (a todo that was
-   * never an idea inherits the day it was written). `started_on` stays put:
-   * anything once picked up outranks oldest-first next time ideas surface.
+   * Back to an idea. A todo keeps its deadline and its time, so nothing
+   * scheduled is lost by the move; a waiting-on's check-in goes, since an
+   * idea has none. The idea's age survives (a todo that was never an idea
+   * inherits the day it was written). `started_on` stays put: anything once
+   * picked up outranks oldest-first next time ideas surface.
    */
   async demote(db: SqlDriver, clock: Clock, id: number): Promise<void> {
     const before = await readItem(db, id);
     await db.execute(
       `UPDATE items
-         SET kind = 'idea', deadline = NULL, checkin_on = NULL, checkin_time = NULL,
+         SET kind = 'idea', checkin_on = NULL, checkin_time = NULL,
              idea_since = ?, updated_at = ?
        WHERE id = ?`,
       [before.ideaSince ?? toDay(new Date(before.createdAt)), nowInstant(clock), id],
@@ -473,9 +517,13 @@ export const items = {
   async chase(db: SqlDriver, clock: Clock, id: number, checkinOn?: Day): Promise<void> {
     const before = await readItem(db, id);
     const day = today(clock);
+    // The window runs from the last time the item was re-armed: a chase moves
+    // the check-in but not the day it was sent, so measuring from sent_on
+    // would make every wait longer than the one before.
+    const armedOn = before.lastChasedOn ?? before.sentOn;
     const wait =
-      before.sentOn && before.checkinOn
-        ? Math.min(14, Math.max(2, daysBetween(before.sentOn, before.checkinOn)))
+      armedOn && before.checkinOn
+        ? Math.min(14, Math.max(2, daysBetween(armedOn, before.checkinOn)))
         : DEFAULT_WAIT_DAYS;
     const next = checkinOn ?? addDays(day, wait);
     await db.execute(
@@ -601,6 +649,8 @@ export const items = {
 /**
  * Settle which ideas today shows, once per day, before anything reads the
  * snapshot. The choice only happens on a day with nothing dated anywhere —
+ * an idea given a date counts there as a todo does, and is never one of the
+ * three, since it has a day of its own —
  * and once made it stays made, so picking one idea up doesn't hide the rest
  * and a deadline captured at noon doesn't erase the morning.
  */
@@ -613,15 +663,16 @@ export async function settleIdeasOfDay(db: SqlDriver, clock: Clock): Promise<voi
     `SELECT count(*) AS n FROM items
       WHERE status = 'open'
         AND ((kind = 'todo' AND (deadline IS NULL OR deadline <= ?))
+          OR (kind = 'idea' AND deadline IS NOT NULL AND deadline <= ?)
           OR (kind = 'waiting' AND checkin_on IS NOT NULL AND checkin_on <= ?))`,
-    [day, day],
+    [day, day, day],
   );
   if (blocking[0].n > 0) return;
 
   // Once started beats oldest; then the oldest thought wins.
   const rows = await db.select<{ id: number }>(
     `SELECT id FROM items
-      WHERE status = 'open' AND kind = 'idea'
+      WHERE status = 'open' AND kind = 'idea' AND deadline IS NULL
       ORDER BY (started_on IS NULL), coalesce(started_on, ''), coalesce(idea_since, created_at), id
       LIMIT 3`,
   );
@@ -652,6 +703,16 @@ function meeting(r: Row): Meeting {
 }
 
 /**
+ * Whether a timed event reaches past the start of a window (two parameters,
+ * both the window's start). An event that ends exactly there only borders the
+ * window. One with no length does not have an end to compare: it is a moment,
+ * inside the window from its start onwards. That includes rows cached with a
+ * NULL end before the mapper gave such events one, which `end_at > ?` could
+ * never match, so they were neither shown nor replaced.
+ */
+const TIMED_REACHES = `(end_at > ? OR (coalesce(end_at, start_at) = start_at AND start_at >= ?))`;
+
+/**
  * The local cache of Google Calendar events. Google owns this data; the cache
  * exists so the calendar renders instantly and offline, and a sync replaces a
  * whole window at a time — cancellations simply stop being there.
@@ -671,9 +732,9 @@ export const googleEvents = {
     await db.execute(
       `DELETE FROM google_events
         WHERE calendar_id = ?
-          AND ((start_at IS NOT NULL AND start_at < ? AND end_at > ?)
+          AND ((start_at IS NOT NULL AND start_at < ? AND ${TIMED_REACHES})
             OR (start_day IS NOT NULL AND start_day < ? AND end_day > ?))`,
-      [calendarId, timeMax, timeMin, timeMax.slice(0, 10), timeMin.slice(0, 10)],
+      [calendarId, timeMax, timeMin, timeMin, timeMax.slice(0, 10), timeMin.slice(0, 10)],
     );
     for (const event of events) {
       await db.execute(
@@ -714,10 +775,10 @@ export const googleEvents = {
       `SELECT e.* FROM google_events e
         JOIN google_calendars c ON c.id = e.calendar_id
        WHERE c.enabled = 1
-         AND ((e.start_at IS NOT NULL AND e.start_at < ? AND e.end_at > ?)
+         AND ((e.start_at IS NOT NULL AND e.start_at < ? AND ${TIMED_REACHES})
            OR (e.start_day IS NOT NULL AND e.start_day < ? AND e.end_day > ?))
        ORDER BY coalesce(e.start_at, e.start_day)`,
-      [timeMax, timeMin, timeMax.slice(0, 10), timeMin.slice(0, 10)],
+      [timeMax, timeMin, timeMin, timeMax.slice(0, 10), timeMin.slice(0, 10)],
     );
     return rows.map(meeting);
   },
@@ -1005,6 +1066,23 @@ export const googleCalendars = {
       enabled ? 1 : 0,
       id,
     ]);
+  },
+
+  /**
+   * Forgets every calendar that is not in the list, with its cached events:
+   * one that has left the account (unsubscribed, unshared, deleted) answers
+   * 404 from then on. Returns the ids it removed.
+   */
+  async keepOnly(db: SqlDriver, ids: string[]): Promise<string[]> {
+    const keep = new Set(ids);
+    const gone = (await db.select<{ id: string }>("SELECT id FROM google_calendars"))
+      .map((r) => r.id)
+      .filter((id) => !keep.has(id));
+    for (const id of gone) {
+      await db.execute("DELETE FROM google_events WHERE calendar_id = ?", [id]);
+      await db.execute("DELETE FROM google_calendars WHERE id = ?", [id]);
+    }
+    return gone;
   },
 };
 

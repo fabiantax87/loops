@@ -108,11 +108,12 @@ describe("which ideas a quiet day chooses", () => {
     expect((await settle())?.ids).toEqual([kept]);
   });
 
-  it("ranks a todo turned into an idea by the day it was written", async () => {
+  it("ranks a todo turned into an idea, its date taken off, by the day it was written", async () => {
     clock.set(new Date(2026, 6, 1, 9, 0));
     const wasTodo = await todo("2026-07-10");
     clock.set(MORNING);
     await items.demote(db, clock, wasTodo);
+    await items.clearDate(db, clock, wasTodo);
     const older = await idea("Older", 90);
     const newer = await idea("Newer", 30);
 
@@ -139,6 +140,32 @@ describe("a day with something dated chooses nothing", () => {
     await todo(today(clock));
     clock.advance({ days: 3 });
     expect(await settle()).toBeNull();
+  });
+
+  it("holds back for an idea dated today, and for one whose date has passed", async () => {
+    const dated = await idea("Dated", 20);
+    await items.reschedule(db, clock, dated, today(clock));
+    expect(await settle()).toBeNull();
+
+    await items.reschedule(db, clock, dated, addDays(today(clock), -4));
+    expect(await settle()).toBeNull();
+  });
+
+  it("holds back for a late todo that was moved to Ideas", async () => {
+    clock.advance({ days: -3 });
+    const moved = await todo(today(clock));
+    clock.advance({ days: 3 });
+    await items.demote(db, clock, moved);
+    expect(await settle()).toBeNull();
+  });
+
+  it("is not held back by an idea dated ahead, and does not choose it either", async () => {
+    const ahead = await idea("Dated ahead", 200);
+    await items.reschedule(db, clock, ahead, addDays(today(clock), 5));
+
+    const chosen = await settle();
+    expect(chosen?.ids).toHaveLength(1);
+    expect(chosen?.ids).not.toContain(ahead);
   });
 
   it("holds back for a picked-up idea that has no deadline", async () => {

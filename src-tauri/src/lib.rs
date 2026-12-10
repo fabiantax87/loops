@@ -96,6 +96,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/0014_github.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 15,
+            description: "an idea may carry a date",
+            sql: include_str!("../migrations/0015_idea_dates.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

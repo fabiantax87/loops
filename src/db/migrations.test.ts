@@ -121,11 +121,235 @@ describe("applying migrations", () => {
   });
 });
 
+describe("the rebuild that lets an idea carry a date (0015)", () => {
+  const BEFORE = MIGRATIONS.filter((m) => m.version < 15);
+  const REBUILD = MIGRATIONS.find((m) => m.version === 15)!;
+  let old: SqlDriver;
+
+  const rows = () => old.select<Record<string, unknown>>("SELECT * FROM items ORDER BY id");
+  const shape = (table: string) =>
+    old.select<{ name: string; type: string; notnull: number; dflt_value: unknown; pk: number }>(
+      `SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_info('${table}') ORDER BY cid`,
+    );
+  const indexes = () =>
+    old.select<{ name: string; sql: string }>(
+      "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'items' ORDER BY name",
+    );
+
+  /** One item of every sort the app can have written, with every column in use somewhere. */
+  beforeEach(async () => {
+    old = emptyTestDb();
+    for (const migration of BEFORE) await old.executeScript(migration.sql);
+    await old.execute("INSERT INTO clients (id, name, created_at) VALUES (1, 'Ravel', ?)", [AT]);
+    await old.execute("INSERT INTO clients (id, name, created_at) VALUES (2, 'Kestrel', ?)", [AT]);
+    await old.execute(
+      "INSERT INTO projects (id, client_id, name, created_at) VALUES (1, 1, 'Rebrand', ?)",
+      [AT],
+    );
+    await old.execute(
+      "INSERT INTO contacts (id, client_id, project_id, name, created_at) VALUES (1, 1, 1, 'John', ?)",
+      [AT],
+    );
+    const put = (fields: Record<string, unknown>) => {
+      const all = { client_id: 1, created_at: AT, updated_at: AT, ...fields };
+      const keys = Object.keys(all);
+      return old.execute(
+        `INSERT INTO items (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`,
+        keys.map((k) => (all as Record<string, unknown>)[k]),
+      );
+    };
+    // Ids with gaps: the copy must keep them, not renumber.
+    await put({
+      id: 3,
+      kind: "todo",
+      title: "Send the estimate",
+      project_id: 1,
+      contact_id: 1,
+      deadline: "2026-09-05",
+      deadline_time: "14:30",
+      duration_minutes: 45,
+      notes: "Two lines\nof notes, with 'quotes' and ünïcode.",
+    });
+    await put({
+      id: 4,
+      kind: "todo",
+      title: "Picked up from an idea",
+      idea_since: "2026-06-14",
+      started_on: "2026-08-01",
+    });
+    await put({
+      id: 9,
+      kind: "todo",
+      title: "Review PR #12",
+      client_id: 2,
+      deadline: "2026-08-20",
+      pull_key: "kestrel/frontend#12",
+      notes: "https://github.com/kestrel/frontend/pull/12",
+    });
+    await put({ id: 10, kind: "idea", title: "A talk about tokens", idea_since: "2026-05-02" });
+    await put({
+      id: 11,
+      kind: "idea",
+      title: "Once started, put down",
+      idea_since: "2026-04-01",
+      started_on: "2026-07-07",
+      notes: "",
+    });
+    await put({
+      id: 20,
+      kind: "waiting",
+      title: "John on the checklist",
+      contact_id: 1,
+      sent_on: "2026-07-20",
+      checkin_on: "2026-08-03",
+      checkin_time: "10:00",
+      duration_minutes: 15,
+      last_chased_on: "2026-07-27",
+      chase_count: 2,
+    });
+    await put({ id: 21, kind: "waiting", title: "No check-in", sent_on: "2026-07-30" });
+    await put({
+      id: 30,
+      kind: "todo",
+      title: "Done long ago",
+      deadline: "2026-07-01",
+      status: "closed",
+      outcome: "done",
+      closed_at: "2026-07-01T16:00:00.000Z",
+      updated_at: "2026-07-01T16:00:00.000Z",
+    });
+    await put({
+      id: 31,
+      kind: "waiting",
+      title: "They replied",
+      sent_on: "2026-06-01",
+      checkin_on: "2026-06-08",
+      status: "closed",
+      outcome: "replied",
+      closed_at: "2026-06-05T09:00:00.000Z",
+    });
+    await put({
+      id: 32,
+      kind: "idea",
+      title: "Not relevant",
+      client_id: 2,
+      idea_since: "2026-03-03",
+      status: "closed",
+      outcome: "dropped",
+      closed_at: "2026-06-06T09:00:00.000Z",
+    });
+  });
+
+  it("keeps every row: the same count and the same value in every column", async () => {
+    const before = await rows();
+    expect(before).toHaveLength(10);
+    // Every column is filled in at least one row, so a column left out of the copy would show.
+    for (const column of Object.keys(before[0])) {
+      expect(before.some((r) => r[column] !== null), column).toBe(true);
+    }
+
+    await old.executeScript(REBUILD.sql);
+
+    const after = await rows();
+    expect(after).toHaveLength(before.length);
+    expect(after).toEqual(before);
+  });
+
+  it("keeps the columns, in their order, and the five indexes", async () => {
+    const [columnsBefore, indexesBefore] = [await shape("items"), await indexes()];
+    expect(indexesBefore.map((i) => i.name)).toEqual([
+      "items_checkin",
+      "items_client_status",
+      "items_deadline",
+      "items_ideas",
+      "items_pull",
+    ]);
+
+    await old.executeScript(REBUILD.sql);
+
+    expect(await shape("items")).toEqual(columnsBefore);
+    expect(await indexes()).toEqual(indexesBefore);
+    expect(await old.select("SELECT name FROM sqlite_master WHERE name = 'items_new'")).toEqual([]);
+  });
+
+  it("leaves the other tables and what points where alone", async () => {
+    const others = () =>
+      Promise.all(
+        ["clients", "projects", "contacts"].map((t) => old.select(`SELECT * FROM ${t} ORDER BY id`)),
+      );
+    const before = await others();
+
+    await old.executeScript(REBUILD.sql);
+
+    expect(await others()).toEqual(before);
+    expect(await old.select("PRAGMA foreign_key_check")).toEqual([]);
+    expect(await old.select("PRAGMA integrity_check")).toEqual([{ integrity_check: "ok" }]);
+    // Items still go with their client, and outlive their project and contact.
+    await old.execute("DELETE FROM contacts WHERE id = 1");
+    await old.execute("DELETE FROM projects WHERE id = 1");
+    expect(
+      await old.select("SELECT id, project_id, contact_id FROM items WHERE id IN (3, 20) ORDER BY id"),
+    ).toEqual([
+      { id: 3, project_id: null, contact_id: null },
+      { id: 20, project_id: null, contact_id: null },
+    ]);
+    await old.execute("DELETE FROM clients WHERE id = 2");
+    expect((await rows()).map((r) => r.id)).toEqual([3, 4, 10, 11, 20, 21, 30, 31]);
+  });
+
+  it("refuses an idea with a deadline before, and allows it after", async () => {
+    const dated = "UPDATE items SET deadline = '2026-09-05', deadline_time = '09:00' WHERE id = 10";
+    await expect(old.execute(dated)).rejects.toThrow();
+
+    await old.executeScript(REBUILD.sql);
+
+    await expect(old.execute(dated)).resolves.toBeDefined();
+    // The one rule that was lifted: an idea still has no check-in.
+    await expect(
+      old.execute("UPDATE items SET checkin_on = '2026-09-05' WHERE id = 10"),
+    ).rejects.toThrow();
+  });
+
+  it("numbers the next item after the highest id, as before", async () => {
+    await old.executeScript(REBUILD.sql);
+    const { lastInsertId } = await old.execute(
+      `INSERT INTO items (client_id, kind, title, deadline, created_at, updated_at)
+       VALUES (1, 'todo', 'New', '2026-09-09', ?, ?)`,
+      [AT, AT],
+    );
+    expect(lastInsertId).toBe(33);
+  });
+
+  it("runs on a database with no items at all", async () => {
+    await old.execute("DELETE FROM items");
+    await old.executeScript(REBUILD.sql);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("changes nothing if it fails inside a transaction, as the app runs it", async () => {
+    const before = await rows();
+    await old.executeScript("BEGIN");
+    // The rebuild, then a statement that cannot succeed: the app's runner rolls the lot back.
+    await expect(
+      old.executeScript(`${REBUILD.sql}\nINSERT INTO no_such_table VALUES (1);`),
+    ).rejects.toThrow();
+    await old.executeScript("ROLLBACK");
+
+    expect(await rows()).toEqual(before);
+    await expect(
+      old.execute("UPDATE items SET deadline = '2026-09-05' WHERE id = 10"),
+    ).rejects.toThrow();
+  });
+});
+
 describe("the schema keeps the kind rules", () => {
-  it("an idea has no deadline, on the way in or afterwards", async () => {
-    await expect(insertItem({ kind: "idea", deadline: "2026-09-05" })).rejects.toThrow();
+  it("an idea may carry a deadline, on the way in or afterwards", async () => {
+    await expect(
+      insertItem({ kind: "idea", deadline: "2026-09-05", deadline_time: "14:00" }),
+    ).resolves.toBeGreaterThan(0);
     const idea = await insertItem({ kind: "idea", deadline: null, idea_since: "2026-06-14" });
-    await expect(update(idea, "deadline = '2026-09-05'")).rejects.toThrow();
+    await expect(update(idea, "deadline = '2026-09-05'")).resolves.toBeDefined();
+    await expect(update(idea, "deadline = NULL")).resolves.toBeDefined();
   });
 
   it("an idea has no check-in, on the way in or afterwards", async () => {
@@ -136,10 +360,11 @@ describe("the schema keeps the kind rules", () => {
     await expect(update(idea, "checkin_on = '2026-09-05'")).rejects.toThrow();
   });
 
-  it("a todo cannot become an idea while it still has its deadline", async () => {
-    const todo = await insertItem({});
-    await expect(update(todo, "kind = 'idea'")).rejects.toThrow();
-    await expect(update(todo, "kind = 'idea', deadline = NULL")).resolves.toBeDefined();
+  it("a todo can become an idea with its deadline or without it", async () => {
+    const kept = await insertItem({});
+    await expect(update(kept, "kind = 'idea'")).resolves.toBeDefined();
+    const cleared = await insertItem({});
+    await expect(update(cleared, "kind = 'idea', deadline = NULL")).resolves.toBeDefined();
   });
 
   it("a waiting-on cannot become an idea while it still has its check-in", async () => {
