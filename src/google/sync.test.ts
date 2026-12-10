@@ -292,14 +292,103 @@ describe("the next sync", () => {
     expect(refreshes).toHaveLength(1);
   });
 
-  // A calendar removed in Google stays in google_calendars, enabled, and its 404 fails every later sync.
-  it.fails("carries on when a calendar has since been removed from the account", async () => {
+  it("carries on when a calendar has since been removed from the account", async () => {
     google.calendars = [{ id: ME, summary: ME, primary: true }];
     delete google.events[TEAM];
     google.events[ME] = [timed("standup", 1, 9)];
 
     await syncWindow(db, clock, timeMin, timeMax);
     expect((await cached()).map((m) => m.id)).toEqual(["standup"]);
+  });
+});
+
+describe("a calendar that has left the account", () => {
+  const eventRows = async () =>
+    (await db.select<{ id: string; calendar_id: string }>(
+      "SELECT id, calendar_id FROM google_events ORDER BY id",
+    )).map((r) => [r.id, r.calendar_id]);
+
+  beforeEach(async () => {
+    google.events[ME] = [timed("standup", 1, 9)];
+    google.events[TEAM] = [timed("retro", 2, 14)];
+    await syncWindow(db, clock, timeMin, timeMax);
+    expect(await eventRows()).toEqual([
+      ["retro", TEAM],
+      ["standup", ME],
+    ]);
+    clock.advance({ minutes: 5 });
+  });
+
+  it("is forgotten with its events, and the others are refreshed", async () => {
+    google.calendars = [{ id: ME, summary: ME, primary: true }];
+    delete google.events[TEAM];
+    google.events[ME] = [timed("standup", 1, 9), timed("review", 3, 11)];
+    fetchMock.mockClear();
+
+    await syncWindow(db, clock, timeMin, timeMax);
+
+    expect((await googleCalendars.list(db)).map((c) => c.id)).toEqual([ME]);
+    expect(await eventRows()).toEqual([
+      ["review", ME],
+      ["standup", ME],
+    ]);
+    // Its events are not asked for any more, so there is no 404 to trip over.
+    expect(eventRequests().map((u) => decodeURIComponent(u.pathname))).toEqual([
+      `/calendar/v3/calendars/${ME}/events`,
+    ]);
+    expect(await meta.get(db, auth.META_LAST_SYNC)).toBe(clock.now().toISOString());
+  });
+
+  it("goes even when it was switched off here, and the next sync is clean too", async () => {
+    await googleCalendars.setEnabled(db, TEAM, false);
+    google.calendars = [{ id: ME, summary: ME, primary: true }];
+    delete google.events[TEAM];
+
+    await syncWindow(db, clock, timeMin, timeMax);
+    await syncWindow(db, clock, timeMin, timeMax);
+
+    expect((await googleCalendars.list(db)).map((c) => c.id)).toEqual([ME]);
+    expect(await eventRows()).toEqual([["standup", ME]]);
+  });
+
+  it("keeps a calendar that is still listed, with the choice made about it", async () => {
+    await googleCalendars.setEnabled(db, TEAM, false);
+
+    await syncWindow(db, clock, timeMin, timeMax);
+
+    expect(await googleCalendars.list(db)).toEqual([
+      { id: ME, summary: ME, enabled: true },
+      { id: TEAM, summary: "Team", enabled: false },
+    ]);
+    expect(await eventRows()).toEqual([
+      ["retro", TEAM],
+      ["standup", ME],
+    ]);
+  });
+
+  it("removes nothing when the listing fails", async () => {
+    google.calendars = [{ id: ME, summary: ME, primary: true }];
+    fetchMock.mockImplementationOnce(async () => json({}, 503));
+
+    await expect(syncWindow(db, clock, timeMin, timeMax)).rejects.toThrow("Google Calendar said 503");
+
+    expect((await googleCalendars.list(db)).map((c) => c.id).sort()).toEqual([ME, TEAM].sort());
+    expect(await eventRows()).toEqual([
+      ["retro", TEAM],
+      ["standup", ME],
+    ]);
+  });
+
+  it("removes nothing when the listing comes back empty", async () => {
+    google.calendars = [];
+
+    await syncWindow(db, clock, timeMin, timeMax);
+
+    expect((await googleCalendars.list(db)).map((c) => c.id).sort()).toEqual([ME, TEAM].sort());
+    expect(await eventRows()).toEqual([
+      ["retro", TEAM],
+      ["standup", ME],
+    ]);
   });
 });
 

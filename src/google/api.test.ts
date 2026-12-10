@@ -299,9 +299,13 @@ describe("listing events", () => {
     expect(meetings.map((m) => m.id)).toEqual(["kept"]);
   });
 
-  it("leaves the end open when Google sends none", async () => {
-    const [timed] = await mapped({ id: "t", start: { dateTime: "2026-09-15T08:00:00Z" } });
-    expect(timed).toMatchObject({ start: "2026-09-15T08:00:00.000Z", end: null });
+  it("ends a timed event when it starts if Google sends no end, and leaves an all-day one open", async () => {
+    const [timed] = await mapped({ id: "t", start: { dateTime: "2026-09-15T10:00:00+02:00" } });
+    expect(timed).toMatchObject({
+      allDay: false,
+      start: "2026-09-15T08:00:00.000Z",
+      end: "2026-09-15T08:00:00.000Z",
+    });
 
     const [allDay] = await mapped({ id: "d", start: { date: "2026-09-15" } });
     expect(allDay).toMatchObject({ startDay: "2026-09-15", endDay: null });

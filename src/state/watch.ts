@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { meta } from "../db/repo";
-import { chaseDue, criticalTodos, dueTodayTodos } from "../domain/today";
+import type { SqlDriver } from "../db/driver";
+import { chaseDue, criticalTodos, dueAtMoment, dueTodayTodos } from "../domain/today";
 import type { Snapshot } from "../domain/snapshot";
 import type { Clock } from "../lib/clock";
-import { localTime, today } from "../lib/time";
+import { today } from "../lib/time";
 import { useClock } from "../lib/ClockContext";
+import { type AnnouncedRef, loadAnnounced, persistAnnounced } from "./announced";
 import { useStore } from "./store";
 
-const NOTIFIED_KEY = "notified_checkins";
 /** Long enough to be invisible, short enough that midnight isn't missed. */
 const RECHECK_MS = 10 * 60 * 1000;
 
@@ -36,8 +36,8 @@ async function notify(title: string, body: string): Promise<void> {
  */
 export function useHotWatch(snapshot: Snapshot): void {
   const clock = useClock();
-  const { reload, act, loading } = useStore();
-  const announced = useRef<Set<string> | null>(null);
+  const { reload, db, loading } = useStore();
+  const announced: AnnouncedRef = useRef<Promise<Set<string>> | null>(null);
   // A minute hand for the reminders below — an item due "today at 15:00"
   // should speak at 15:00-ish, not whenever the next reload happens by.
   const [minute, setMinute] = useState(0);
@@ -64,57 +64,28 @@ export function useHotWatch(snapshot: Snapshot): void {
 
   useEffect(() => {
     if (!inTauri() || loading || snapshot.items.length === 0) return;
-    void announceCheckins(snapshot, clock, announced, act);
-    void announceDeadlineTimes(snapshot, clock, announced, act);
-  }, [snapshot, clock, act, loading, minute]);
-}
-
-/** The persisted set of things already said, loaded once per app run. */
-async function loadAnnounced(
-  announced: { current: Set<string> | null },
-  act: ReturnType<typeof useStore>["act"],
-): Promise<Set<string>> {
-  if (announced.current === null) {
-    announced.current = new Set();
-    await act(async (db) => {
-      const stored = await meta.get(db, NOTIFIED_KEY);
-      if (stored) for (const key of JSON.parse(stored) as string[]) announced.current!.add(key);
-    });
-  }
-  return announced.current;
-}
-
-async function persistAnnounced(
-  announced: Set<string>,
-  act: ReturnType<typeof useStore>["act"],
-): Promise<void> {
-  await act((db) => meta.set(db, NOTIFIED_KEY, JSON.stringify([...announced].slice(-200))));
+    void announceCheckins(snapshot, clock, announced, db);
+    void announceDeadlineTimes(snapshot, clock, announced, db);
+  }, [snapshot, clock, db, loading, minute]);
 }
 
 /**
- * A todo due today with a time on it gets one reminder at that time. Todos
+ * A todo due today with a time on it gets one reminder at that time, and so
+ * does an idea given that day and time. Items
  * without a time keep their current silence — the badge and the dashboard
  * already carry the day-level story.
  */
 async function announceDeadlineTimes(
   snapshot: Snapshot,
   clock: Clock,
-  announced: { current: Set<string> | null },
-  act: ReturnType<typeof useStore>["act"],
+  announced: AnnouncedRef,
+  db: SqlDriver,
 ): Promise<void> {
   const day = today(clock);
-  const now = localTime(clock);
-  const due = snapshot.items.filter(
-    (item) =>
-      item.status === "open" &&
-      item.kind === "todo" &&
-      item.deadline === day &&
-      item.deadlineTime !== null &&
-      item.deadlineTime <= now,
-  );
+  const due = dueAtMoment(snapshot, clock);
   if (due.length === 0) return;
 
-  const seen = await loadAnnounced(announced, act);
+  const seen = await loadAnnounced(announced, db);
   const key = (id: number, time: string | null) => `due:${id}:${day}T${time}`;
   const fresh = due.filter((item) => !seen.has(key(item.id, item.deadlineTime)));
   if (fresh.length === 0) return;
@@ -124,21 +95,21 @@ async function announceDeadlineTimes(
     const client = snapshot.clients.find((c) => c.id === item.clientId);
     await notify(`Due at ${item.deadlineTime}: ${item.title}`, client?.name ?? "");
   }
-  await persistAnnounced(seen, act);
+  await persistAnnounced(seen, db);
 }
 
 async function announceCheckins(
   snapshot: Snapshot,
   clock: Clock,
-  announced: { current: Set<string> | null },
-  act: ReturnType<typeof useStore>["act"],
+  announced: AnnouncedRef,
+  db: SqlDriver,
 ): Promise<void> {
   // chaseDue already waits for a timed check-in's moment, so notifying on what
   // it returns keeps the notification and the amber rows in step.
   const due = chaseDue(snapshot, clock);
   if (due.length === 0) return;
 
-  const seen = await loadAnnounced(announced, act);
+  const seen = await loadAnnounced(announced, db);
   const key = (id: number, checkinOn: string | null) => `${id}:${checkinOn ?? "?"}`;
   const fresh = due.filter((r) => !seen.has(key(r.item.id, r.item.checkinOn)));
   if (fresh.length === 0) return;
@@ -148,5 +119,5 @@ async function announceCheckins(
     await notify(`Time to chase: ${row.item.title}`, `${row.where} · ${row.fact.text}`);
   }
 
-  await persistAnnounced(seen, act);
+  await persistAnnounced(seen, db);
 }

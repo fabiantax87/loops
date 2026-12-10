@@ -105,7 +105,9 @@ function toMeeting(raw: RawEvent, calendarId: string): Meeting | null {
     title: raw.summary?.trim() || "(untitled)",
     allDay,
     start: allDay ? null : new Date(raw.start!.dateTime!).toISOString(),
-    end: allDay ? null : raw.end?.dateTime ? new Date(raw.end.dateTime).toISOString() : null,
+    // A timed event without an end ends when it starts: a moment, which the
+    // cache can still place inside a window. A NULL end never could be.
+    end: allDay ? null : new Date((raw.end?.dateTime ?? raw.start!.dateTime)!).toISOString(),
     startDay: allDay ? (raw.start!.date as string) : null,
     endDay: allDay ? (raw.end?.date ?? null) : null,
     location: raw.location ?? null,

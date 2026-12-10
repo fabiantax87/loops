@@ -18,15 +18,18 @@ import { useStore } from "./store";
 
 /**
  * Bookings, the same way meetings are held: a cache that renders at once and
- * a background sync that keeps it honest. The one difference is what a lost
- * connection means — bookings drop out of every view rather than going
- * stale, so an unsynced day never reads as an unbooked one.
+ * a background sync that keeps it honest. Disconnected, bookings drop out of
+ * every view, so an unsynced day never reads as an unbooked one. A sync that
+ * merely fails (server error, no network) keeps the last bookings on screen
+ * and marks them stale until the next one succeeds.
  */
 
 export interface ProductiveConnection {
   /** Empty while disconnected, whatever the cache still holds. */
   bookings: Booking[];
   phase: SyncPhase;
+  /** The last sync failed; cleared by the next one that succeeds. */
+  stale: boolean;
   lastSync: Instant | null;
   orgName: string | null;
   /** False at localhost and in dev builds, which show demo data instead. */
@@ -47,6 +50,7 @@ export function useProductive(anchor: Day): ProductiveConnection {
   const clock = useClock();
   const [cached, setCached] = useState<Booking[]>([]);
   const [phase, setPhase] = useState<SyncPhase>("disconnected");
+  const [stale, setStale] = useState(false);
   const [lastSync, setLastSync] = useState<Instant | null>(null);
   const [orgName, setOrgName] = useState<string | null>(null);
   const busy = useRef(false);
@@ -69,6 +73,7 @@ export function useProductive(anchor: Day): ProductiveConnection {
       if (!connectionsLive() || busy.current) return;
       if (!(await isConnected())) {
         setPhase("disconnected");
+        setStale(false);
         return;
       }
       const inside =
@@ -87,8 +92,12 @@ export function useProductive(anchor: Day): ProductiveConnection {
         };
         await readCache();
         setPhase("synced");
+        setStale(false);
       } catch (error) {
-        setPhase(error instanceof Disconnected ? "disconnected" : "error");
+        const gone = error instanceof Disconnected;
+        setPhase(gone ? "disconnected" : "error");
+        // Stays set through the retries, so the line does not blink while one runs.
+        setStale(!gone);
       } finally {
         busy.current = false;
       }
@@ -132,6 +141,7 @@ export function useProductive(anchor: Day): ProductiveConnection {
     await productiveDisconnect(db);
     synced.current = null;
     setPhase("disconnected");
+    setStale(false);
     await readCache();
   }, [db, readCache]);
 
@@ -145,6 +155,7 @@ export function useProductive(anchor: Day): ProductiveConnection {
   return {
     bookings: live ? cached : [],
     phase,
+    stale: live && stale,
     lastSync,
     orgName,
     available: connectionsLive(),
