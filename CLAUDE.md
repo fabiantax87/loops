@@ -50,7 +50,8 @@ structure, spacing and classes of the closest one.
   headlines, summary paragraphs, explanatory footers, legends or hint texts.
   The only small print allowed is a keyboard legend ("⏎ save · esc dismiss"),
   an error, or an empty state.
-- **Red means late, and nothing else.** Only a todo past its deadline is red.
+- **Red means late, and nothing else.** Only an item past its deadline (a
+  todo, or an idea given a date) is red.
   Amber is a check-in that has arrived. Green is the one affirmative action
   on a screen. Tones are decided in `src/domain/`, not in components.
 - **Empty bands vanish.** No zero counts, no empty sections.

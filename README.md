@@ -35,9 +35,13 @@ To work on a connection itself, run `VITE_LIVE_CONNECTIONS=1 pnpm tauri dev`.
 
 **Three kinds of item.** A **todo** always has a deadline; the day after
 missing it, it goes critical — the only red in the app — and stays pinned
-until done or rescheduled. An **idea** has no dates at all: ideas rest until a
+until done or rescheduled. An **idea** usually has no date: ideas rest until a
 day with nothing dated anywhere, when the three oldest surface, ones you once
-started first, each with "Do it today" and "Not relevant". A **waiting-on** is
+started first, each with "Do it today" and "Not relevant". An idea may carry
+an optional date, though, and then it is as pressing as a todo with that
+date: critical when late, on Today when due, on the calendar, in the
+reminders and the menu-bar count. The only difference left is where it is
+filed. A **waiting-on** is
 their move: an optional check-in day says when to go chasing, chasing buys
 another wait (the window you first gave it, kept between two and fourteen
 days), and "They replied" either settles it or turns it into a todo (deadline
@@ -45,13 +49,20 @@ required). The other way round, a todo or an idea dragged to the board's
 Waiting column becomes a waiting-on sent that day, with a check-in if you
 give one.
 
+**A date survives the move to Ideas.** A todo turned into an idea, from its
+menu or by dragging its card, keeps its deadline and its time, so nothing
+scheduled is lost or overlooked because of the column it sits in. Carried
+back, it is a todo with exactly that date again. An idea's date can be set,
+changed or taken off from Reschedule; a waiting-on turned into an idea has
+no date, since its check-in was never a deadline.
+
 **Ideas are chosen once a day.** The three for a quiet day are picked in the
 morning and stored (`app_meta.ideas_of_day`), so a restart doesn't reshuffle
 them, picking one up doesn't hide the others, and a deadline captured at noon
 doesn't erase the morning's choice.
 
-**The one exception** is a promoted idea: "Do it today" makes it a todo
-without a deadline. It sits with today's work, can't go critical, and can be
+**The one exception** is a promoted idea: "Do it today" on an idea without a
+date makes it a todo without a deadline. It sits with today's work, can't go critical, and can be
 demoted back — keeping the fact it was once in progress, which puts it first
 in line next time ideas surface. A deadline can be added from its ⋯ menu;
 from then on it is a normal todo. A todo that was never an idea can be turned
@@ -84,6 +95,8 @@ browser.
 **Borrowed data stays borrowed.** Google Calendar meetings and Productive
 bookings are cached locally (`google_events`, `productive_bookings`) and
 replaced a window at a time on every sync; nothing is ever written back. A
+calendar that has left the Google account is forgotten at the next sync,
+with its events. A
 booking is a day-level allocation with no set time, so it never lands on the
 hour grid. Instead the calendar's capacity strip adds it to the day's timed
 meetings and timed tasks against an eight-hour day, and says in amber when
@@ -91,8 +104,10 @@ the day runs over. Credentials live in the macOS Keychain, all three in one
 item: the Google refresh token, the GitHub token, and the Productive personal
 API token (Settings → API integrations in Productive, pasted with the
 organization id). Every connection is made and removed from Settings, the
-cog at the foot of the rail. If Productive stops answering,
-bookings drop out of every view rather than going stale.
+cog at the foot of the rail. Disconnected, bookings drop out of every view.
+If Productive merely stops answering, the calendar keeps the bookings it last
+fetched and says beside its capacity that they could not be updated, until
+the next sync that succeeds.
 
 **Pull requests chase themselves.** Connect GitHub from Settings
 (a personal access token: classic with `repo`, or fine-grained with read
@@ -121,7 +136,8 @@ anything new should look.
 - **Today**: the date, then bands in order, each gone when empty: Past its
   deadline (critical cards) → Due today (picked-up ideas first; the done
   check is always on the row, never in the menu) → Their move — time to
-  chase. Ideas only appear when all three are empty. With nothing at all it
+  chase. An idea with a date sits in the first two exactly as a todo would.
+  Undated ideas only appear when all three are empty. With nothing at all it
   is the quiet screen; with no clients yet, the welcome screen.
 - **Client page**: the name, projects with open counts and tone dots beside
   contacts, then tabs: Todos / Waiting on them / Ideas, plus Pull requests
@@ -138,7 +154,8 @@ anything new should look.
   ordered as on the client page, and a card per item: title, where it lives,
   one fact about time. Clicking a card opens a sheet with the verbs its row
   would carry. Dragging it to another column changes its kind: an idea
-  becomes a picked-up todo, anything can go back to an idea, a waiting-on
+  becomes a picked-up todo (or, if it has a date, a todo with that date), a
+  todo goes back to an idea with its date kept, a waiting-on
   dropped on Todos asks for the required deadline, and a drop on Waiting
   offers a check-in. The Done lane lists nothing; a card dropped there is
   closed (a waiting-on as replied, the rest as done) and lands in the
@@ -158,8 +175,9 @@ anything new should look.
 
 ## Rules the code keeps
 
-- **Red means late, and nothing else.** Only a todo past its deadline is red.
-  A check-in that has arrived is amber; ideas never colour at all. The tone is
+- **Red means late, and nothing else.** Only an item past its deadline (a
+  todo, or an idea given a date) is red. A check-in that has arrived is
+  amber; an idea without a date never colours at all. The tone is
   decided in the domain, not per component.
 - **Screens don't explain themselves.** A header is a label — the date, the
   client's name, "Archive" — and the content follows straight after. No
@@ -170,9 +188,10 @@ anything new should look.
   for it.
 - **Nothing is deleted, only put down.** Done, replied, and dropped all land
   in the archive.
-- **The schema keeps the kind rules.** CHECK constraints in `0005_items.sql`
-  say an idea has no dates, a todo needs a deadline or a picked-up day, and a
-  waiting-on knows when it was sent.
+- **The schema keeps the kind rules.** CHECK constraints on `items`
+  (`0005_items.sql`, rebuilt by `0015_idea_dates.sql`) say an idea has no
+  check-in, a todo needs a deadline or a picked-up day, and a waiting-on
+  knows when it was sent.
 
 ## Tests
 
