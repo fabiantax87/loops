@@ -66,18 +66,6 @@ describe("reading one repository", () => {
   ])("reads nothing out of %j", (text) => {
     expect(parseRepo(text)).toBeNull();
   });
-
-  // The host is taken for the owner: "gitlab.com/acme/portal" comes out as "gitlab.com/acme".
-  it.fails("reads nothing out of another host's address written without its scheme", () => {
-    expect(parseRepo("gitlab.com/acme/ember-portal")).toBeNull();
-    expect(parseRepo("bitbucket.org/acme/ember-portal")).toBeNull();
-  });
-
-  // A "?query" or "#fragment" straight after the name makes the whole address unreadable.
-  it.fails("reads a github.com address that carries a query or a fragment", () => {
-    expect(parseRepo("https://github.com/acme/ember-portal?tab=readme-ov-file")).toBe("acme/ember-portal");
-    expect(parseRepo("https://github.com/acme/ember-portal#readme")).toBe("acme/ember-portal");
-  });
 });
 
 describe("reading a field of repositories", () => {

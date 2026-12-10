@@ -5,8 +5,10 @@ import type { Day, Instant } from "../lib/time";
  *   todo    — has a deadline, and goes critical the day after missing it. The
  *             one todo without a deadline is one picked up from an idea; it
  *             sits with today's work and cannot go critical.
- *   idea    — no dates at all. Rests until a day with nothing dated, when the
- *             three oldest surface — ones you once started go first.
+ *   idea    — usually no date. Rests until a day with nothing dated, when the
+ *             three oldest surface — ones you once started go first. It may
+ *             carry a deadline (a todo moved to Ideas keeps its own), and is
+ *             then as pressing as a todo with that date.
  *   waiting — their move. An optional check-in day says when to go chasing.
  */
 export type ItemKind = "todo" | "idea" | "waiting";
@@ -62,7 +64,10 @@ export interface Item {
   title: string;
   /** Whatever the title can't carry — context, links, a paragraph. */
   notes: string | null;
-  /** todo: the day it is owed. Null only on a todo picked up from an idea. */
+  /**
+   * The day it is owed. On a todo, null only when it was picked up from an
+   * idea; on an idea, null unless it was given a date.
+   */
   deadline: Day | null;
   /** Local 'HH:MM' on the deadline day, when a moment matters — reminder only. */
   deadlineTime: string | null;

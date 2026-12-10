@@ -15,6 +15,7 @@ import {
   buildToday,
   chaseDue,
   criticalTodos,
+  dueAtMoment,
   dueTodayTodos,
   ideasOfToday,
 } from "./today";
@@ -292,5 +293,102 @@ describe("the day's shape", () => {
     await todo("Future", addDays(today(clock), 5));
     const model = buildToday(await snapshot(), clock);
     expect(model.mode).toBe("quiet");
+  });
+});
+
+describe("an idea given a date, on Today", () => {
+  /** An idea with a deadline: written as an idea, then given a day (and a time). */
+  async function datedIdea(title: string, deadline: string, time?: string): Promise<number> {
+    const id = await items.create(db, clock, { clientId: euro, kind: "idea", title });
+    await items.reschedule(db, clock, id, deadline, time);
+    return id;
+  }
+
+  it("is critical and red once its date has passed, exactly as a todo is", async () => {
+    await datedIdea("Late idea", addDays(today(clock), -3));
+    await todo("Late todo", addDays(today(clock), -3));
+
+    const critical = criticalTodos(await snapshot(), clock);
+    expect(critical.map((r) => r.item.title)).toEqual(["Late idea", "Late todo"]);
+    expect(critical.map((r) => r.item.kind)).toEqual(["idea", "todo"]);
+    expect(critical.map((r) => r.fact)).toEqual([critical[1].fact, critical[1].fact]);
+    expect(critical[0].fact.tone).toBe("red");
+    expect(critical[0].fact.text).toContain("3 days ago");
+    expect(critical[0].lateBy).toBe(3);
+  });
+
+  it("is in the due-today band on its day, with its time, and not as something picked up", async () => {
+    await datedIdea("Today's idea", today(clock), "15:00");
+
+    const model = buildToday(await snapshot(), clock);
+    expect(model.dueToday.map((r) => [r.item.title, r.promoted, r.fact.text, r.fact.tone])).toEqual([
+      ["Today's idea", false, "today · 15:00", "grey"],
+    ]);
+    expect(model.critical).toEqual([]);
+    expect(model.mode).toBe("work");
+  });
+
+  it("is in neither band before its day", async () => {
+    await datedIdea("Next week's idea", addDays(today(clock), 7));
+    const model = buildToday(await snapshot(), clock);
+    expect(model.critical).toEqual([]);
+    expect(model.dueToday).toEqual([]);
+  });
+
+  it("is in neither band without a date, and still surfaces as an idea on a quiet day", async () => {
+    await items.create(db, clock, { clientId: euro, kind: "idea", title: "Someday" });
+    const model = buildToday(await snapshot(), clock);
+    expect(model.critical).toEqual([]);
+    expect(model.dueToday).toEqual([]);
+    expect(model.ideas.map((r) => r.item.title)).toEqual(["Someday"]);
+    expect(model.mode).toBe("ideas");
+  });
+
+  it("stays critical when a late todo is moved to Ideas, and comes back the same", async () => {
+    const id = await todo("Slipped", addDays(today(clock), -2), { deadlineTime: "10:00" });
+    const before = criticalTodos(await snapshot(), clock);
+
+    await items.demote(db, clock, id);
+    const asIdea = criticalTodos(await snapshot(), clock);
+    expect(asIdea.map((r) => [r.item.kind, r.fact, r.lateBy])).toEqual([
+      ["idea", before[0].fact, 2],
+    ]);
+
+    await items.promote(db, clock, id);
+    const back = criticalTodos(await snapshot(), clock);
+    expect(back.map((r) => [r.item.kind, r.item.deadline, r.item.deadlineTime])).toEqual([
+      ["todo", addDays(today(clock), -2), "10:00"],
+    ]);
+  });
+
+  it("leaves the critical band when its date is taken off", async () => {
+    const id = await datedIdea("Late idea", addDays(today(clock), -3));
+    await items.clearDate(db, clock, id);
+    expect(criticalTodos(await snapshot(), clock)).toEqual([]);
+  });
+});
+
+describe("what a Due-at reminder speaks for", () => {
+  it("is a todo or a dated idea whose time today has come, and nothing else", async () => {
+    clock.set(new Date(2026, 8, 3, 15, 0));
+    await todo("Todo at three", today(clock), { deadlineTime: "15:00" });
+    const idea = await items.create(db, clock, { clientId: euro, kind: "idea", title: "Idea at two" });
+    await items.reschedule(db, clock, idea, today(clock), "14:00");
+    await todo("Later today", today(clock), { deadlineTime: "15:01" });
+    await todo("No time", today(clock));
+    await todo("Yesterday's", addDays(today(clock), -1), { deadlineTime: "09:00" });
+    await items.create(db, clock, { clientId: euro, kind: "idea", title: "Undated" });
+    const closed = await todo("Done already", today(clock), { deadlineTime: "09:00" });
+    await items.close(db, clock, closed, "done");
+    await items.create(db, clock, {
+      clientId: euro,
+      kind: "waiting",
+      title: "Their answer",
+      checkinOn: today(clock),
+      checkinTime: "09:00",
+    });
+
+    const due = dueAtMoment(await loadSnapshot(db), clock);
+    expect(due.map((i) => i.title).sort()).toEqual(["Idea at two", "Todo at three"]);
   });
 });

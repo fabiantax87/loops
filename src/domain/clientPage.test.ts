@@ -215,3 +215,52 @@ describe("pull requests on the client page", () => {
     expect((await page()).pulls).toEqual([]);
   });
 });
+
+describe("an idea given a date, on the client page", () => {
+  async function datedIdea(title: string, deadline: string, extra = {}): Promise<number> {
+    const id = await add("idea", title, { clientId: eastmoor, ...extra });
+    await items.reschedule(db, clock, id, deadline);
+    return id;
+  }
+
+  it("is filed under ideas, critical and red once late, and first there", async () => {
+    await add("idea", "Old thought", { clientId: eastmoor });
+    await datedIdea("Late idea", addDays(today(clock), -2));
+    await add("todo", "Late todo", { clientId: eastmoor, deadline: addDays(today(clock), -2) });
+
+    const model = await page();
+    expect(model.ideas.map((r) => r.item.title)).toEqual(["Late idea", "Old thought"]);
+    expect(model.todos.map((r) => r.item.title)).toEqual(["Late todo"]);
+    const [idea] = model.ideas;
+    expect(idea.critical).toBe(true);
+    expect(idea.fact).toEqual({ text: "2 days past", tone: "red" });
+    expect(idea.fact).toEqual(model.todos[0].fact);
+  });
+
+  it("turns its project red when late, as a late todo does", async () => {
+    await datedIdea("Late idea", addDays(today(clock), -1), { projectId: ember });
+    await datedIdea("Fine idea", addDays(today(clock), 3), { projectId: corporate });
+
+    const tones = Object.fromEntries(
+      (await page()).projects.map((l) => [l.project.name, l.tone]),
+    );
+    expect(tones).toEqual({ "Eastmoor Ember": "red", "Eastmoor Corporate": "grey" });
+  });
+
+  it("reads today, or its day, in grey before it is late", async () => {
+    await datedIdea("Today's idea", today(clock));
+    await datedIdea("Friday's idea", "2026-09-18");
+
+    const facts = Object.fromEntries((await page()).ideas.map((r) => [r.item.title, r.fact]));
+    expect(facts["Today's idea"]).toEqual({ text: "today", tone: "grey" });
+    expect(facts["Friday's idea"]).toEqual({ text: "Fri 18 Sept", tone: "grey" });
+    expect((await page()).ideas.every((r) => !r.critical)).toBe(true);
+  });
+
+  it("says when it was noted, and is never critical, without a date", async () => {
+    await add("idea", "Someday", { clientId: eastmoor });
+    const [row] = (await page()).ideas;
+    expect(row.critical).toBe(false);
+    expect(row.fact).toEqual({ text: "noted 14 September", tone: "grey" });
+  });
+});

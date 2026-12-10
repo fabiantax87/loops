@@ -1,11 +1,12 @@
 import type { Clock } from "../lib/clock";
 import { type Day, dayStart, daysBetween, localTime, today } from "../lib/time";
-import { attribution, openItems, type Snapshot } from "./snapshot";
+import { attribution, isDueToday, isLate, openItems, type Snapshot } from "./snapshot";
 import type { Item } from "./types";
 import { countOf, spell } from "./words";
 
 /**
- * Red is reserved. Only a todo past its deadline is red; a waiting-on whose
+ * Red is reserved. Only an item past its deadline (a todo, or an idea given
+ * a date) is red; a waiting-on whose
  * check-in has arrived is amber; everything informational is grey. Deciding it
  * here rather than in each row is what keeps that promise honest.
  */
@@ -84,7 +85,7 @@ export function noteDay(day: Day): string {
 }
 
 function todoRow(snapshot: Snapshot, item: Item, now: Day): TodoRow {
-  const promoted = item.deadline === null;
+  const promoted = item.kind === "todo" && item.deadline === null;
   const lateBy = item.deadline ? Math.max(0, daysBetween(item.deadline, now)) : 0;
   const where = promoted && item.ideaSince
     ? `${attribution(snapshot, item)} · was an idea since ${noteDay(item.ideaSince)}`
@@ -102,29 +103,49 @@ function todoRow(snapshot: Snapshot, item: Item, now: Day): TodoRow {
   return { item, where, lateBy, promoted, fact };
 }
 
-/** Todos whose deadline has passed — critical, pinned, and the only red. */
+/**
+ * Items whose deadline has passed — critical, pinned, and the only red. An
+ * idea given a date counts exactly as a todo with that date does.
+ */
 export function criticalTodos(snapshot: Snapshot, clock: Clock): TodoRow[] {
   const now = today(clock);
   return openItems(snapshot)
-    .filter((i) => i.kind === "todo" && i.deadline !== null && i.deadline < now)
+    .filter((i) => isLate(i, now))
     .map((i) => todoRow(snapshot, i, now))
     .sort((a, b) => b.lateBy - a.lateBy || a.item.createdAt.localeCompare(b.item.createdAt));
 }
 
 /**
- * Today's work: todos due today, plus anything picked up from an idea — a
- * promoted todo has no date to miss, so it simply sits with the day.
+ * Today's work: todos due today and ideas dated today, plus anything picked
+ * up from an idea — a promoted todo has no date to miss, so it simply sits
+ * with the day.
  */
 export function dueTodayTodos(snapshot: Snapshot, clock: Clock): TodoRow[] {
   const now = today(clock);
   return openItems(snapshot)
-    .filter((i) => i.kind === "todo" && (i.deadline === now || i.deadline === null))
+    .filter((i) => isDueToday(i, now))
     .map((i) => todoRow(snapshot, i, now))
     .sort(
       (a, b) =>
         Number(b.promoted) - Number(a.promoted) ||
         a.item.createdAt.localeCompare(b.item.createdAt),
     );
+}
+
+/**
+ * Dated items whose moment today has arrived: a deadline with a time on it,
+ * at or past that time. These are what a "Due at…" reminder speaks for.
+ */
+export function dueAtMoment(snapshot: Snapshot, clock: Clock): Item[] {
+  const now = today(clock);
+  const clockTime = localTime(clock);
+  return openItems(snapshot).filter(
+    (i) =>
+      isDueToday(i, now) &&
+      i.deadline === now &&
+      i.deadlineTime !== null &&
+      i.deadlineTime <= clockTime,
+  );
 }
 
 function chaseFact(item: Item, now: Day): TimeFact {

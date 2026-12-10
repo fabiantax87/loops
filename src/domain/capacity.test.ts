@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { fixedClock } from "../lib/clock";
 import { type Booking, buildCalendar, type Meeting } from "./calendar";
-import { bookingLabel, bookingsOn, dayCapacity, hoursLabel, totalLabel } from "./capacity";
+import {
+  BOOKINGS_STALE,
+  bookingLabel,
+  bookingsOn,
+  dayCapacity,
+  hoursLabel,
+  totalLabel,
+} from "./capacity";
 import type { Snapshot } from "./snapshot";
 import type { Item } from "./types";
 
@@ -179,6 +186,73 @@ describe("dayCapacity", () => {
     if (model.view !== "day") throw new Error("expected day");
     expect(model.capacity.bookedMinutes).toBe(0);
     expect(model.capacity.bookingsUnavailable).toBe(true);
+  });
+
+  it("keeps the last bookings and says so when a sync failed", () => {
+    const last = [booking({})];
+    const model = buildCalendar(
+      snapshot,
+      { meetings, bookings: last, bookingsSynced: true, bookingsStale: true },
+      clock,
+      "day",
+      "2026-09-14",
+    );
+    if (model.view !== "day") throw new Error("expected day");
+    const fresh = buildCalendar(
+      snapshot,
+      { meetings, bookings: last, bookingsSynced: true },
+      clock,
+      "day",
+      "2026-09-14",
+    );
+    if (fresh.view !== "day") throw new Error("expected day");
+    // The same bookings and the same total as a day that synced; only the flag differs.
+    expect(model.capacity.bookings).toEqual(fresh.capacity.bookings);
+    expect(model.capacity.bookings).toHaveLength(1);
+    expect(model.capacity.totalMinutes).toBe(fresh.capacity.totalMinutes);
+    expect(model.capacity.bookingsUnavailable).toBe(false);
+    expect(model.capacity.bookingsStale).toBe(true);
+    expect(BOOKINGS_STALE).toBe("Productive could not be reached to update");
+  });
+
+  it("is not stale once a sync has succeeded, or when nothing was said", () => {
+    for (const bookingsStale of [false, undefined]) {
+      const capacity = dayCapacity(buildDay(snapshot, meetings, "2026-09-14"), [booking({})], {
+        bookingsSynced: true,
+        bookingsStale,
+      });
+      expect(capacity.bookingsStale).toBe(false);
+      expect(capacity.bookings).toHaveLength(1);
+    }
+  });
+
+  it("still hides bookings while disconnected, and calls nothing stale", () => {
+    const capacity = dayCapacity(buildDay(snapshot, meetings, "2026-09-14"), [booking({})], {
+      bookingsSynced: false,
+      bookingsStale: true,
+    });
+    expect(capacity.bookings).toEqual([]);
+    expect(capacity.bookedMinutes).toBe(0);
+    expect(capacity.bookingsUnavailable).toBe(true);
+    expect(capacity.bookingsStale).toBe(false);
+  });
+
+  it("says it once for the week, and on each of its days", () => {
+    const week = (bookingsStale: boolean, bookingsSynced = true) => {
+      const model = buildCalendar(
+        snapshot,
+        { meetings, bookings: [booking({})], bookingsSynced, bookingsStale },
+        clock,
+        "week",
+        "2026-09-14",
+      );
+      if (model.view !== "week") throw new Error("expected week");
+      return model;
+    };
+    expect(week(true).bookingsStale).toBe(true);
+    expect(week(true).days.every((d) => d.capacity.bookingsStale)).toBe(true);
+    expect(week(false).bookingsStale).toBe(false);
+    expect(week(true, false).bookingsStale).toBe(false);
   });
 
   it("marks the week's over-capacity day and the month cell", () => {

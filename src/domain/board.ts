@@ -1,7 +1,14 @@
 import type { Clock } from "../lib/clock";
 import { today } from "../lib/time";
 import { itemFact, shortProjectName } from "./clientPage";
-import { clientById, contactById, openItems, projectById, type Snapshot } from "./snapshot";
+import {
+  clientById,
+  contactById,
+  isLate,
+  openItems,
+  projectById,
+  type Snapshot,
+} from "./snapshot";
 import { chaseDue, type TimeFact } from "./today";
 import type { Item, ItemKind, ItemOutcome } from "./types";
 
@@ -19,7 +26,7 @@ export interface BoardCard {
   /** "Eastmoor · Ember · Sanne de Vries"; the client goes when it is filtered on. */
   where: string;
   fact: TimeFact | null;
-  /** A todo past its deadline — the only red card. */
+  /** Past its deadline — a todo, or an idea given a date. The only red card. */
   critical: boolean;
   chaseDue: boolean;
 }
@@ -60,8 +67,10 @@ function inOrder(kind: ItemKind, cards: BoardCard[]): BoardCard[] {
         a.item.createdAt.localeCompare(b.item.createdAt),
     );
   }
-  return cards.sort((a, b) =>
-    (a.item.ideaSince ?? a.item.createdAt).localeCompare(b.item.ideaSince ?? b.item.createdAt),
+  return cards.sort(
+    (a, b) =>
+      Number(b.critical) - Number(a.critical) ||
+      (a.item.ideaSince ?? a.item.createdAt).localeCompare(b.item.ideaSince ?? b.item.createdAt),
   );
 }
 
@@ -95,7 +104,7 @@ export function buildBoard(
       item,
       where: where(item),
       fact: itemFact(item, now, due),
-      critical: item.kind === "todo" && item.deadline !== null && item.deadline < now,
+      critical: isLate(item, now),
       chaseDue: due,
     };
   };

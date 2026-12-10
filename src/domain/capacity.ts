@@ -62,7 +62,12 @@ export interface DayCapacity {
   lines: CapacityLine[];
   /** Productive isn't syncing, so bookings are missing rather than absent. */
   bookingsUnavailable: boolean;
+  /** The last sync failed: the bookings shown are the last ones fetched. */
+  bookingsStale: boolean;
 }
+
+/** The one line a failed Productive sync gets, wherever capacity is shown. */
+export const BOOKINGS_STALE = "Productive could not be reached to update";
 
 /**
  * The whole committed day. Segments add up: a booking is project hours and a
@@ -73,7 +78,7 @@ export interface DayCapacity {
 export function dayCapacity(
   entries: DayEntries,
   bookings: Booking[],
-  options: { bookingsSynced: boolean },
+  options: { bookingsSynced: boolean; bookingsStale?: boolean },
 ): DayCapacity {
   const lines: CapacityLine[] = [];
   const onDay = options.bookingsSynced ? bookingsOn(bookings, entries.day) : [];
@@ -100,6 +105,8 @@ export function dayCapacity(
     overMinutes: Math.max(0, totalMinutes - DAY_CAPACITY_MINUTES),
     lines,
     bookingsUnavailable: !options.bookingsSynced,
+    // Nothing is shown while disconnected, so nothing there can be stale.
+    bookingsStale: options.bookingsSynced && options.bookingsStale === true,
   };
 }
 

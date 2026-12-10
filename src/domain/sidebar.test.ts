@@ -49,6 +49,9 @@ const snapshot: Snapshot = {
     client(3, "Quiet"),
     client(4, "Checkin"),
     client(5, "PickedUp"),
+    client(6, "LateIdea"),
+    client(7, "IdeaToday"),
+    client(8, "IdeaAhead"),
   ],
   projects: [],
   contacts: [],
@@ -60,6 +63,10 @@ const snapshot: Snapshot = {
     item({ clientId: 3, deadline: "2026-09-14", status: "closed", outcome: "done" }),
     item({ clientId: 4, kind: "waiting", sentOn: "2026-09-10", checkinOn: "2026-09-14" }),
     item({ clientId: 5, deadline: null, startedOn: "2026-09-14" }),
+    item({ clientId: 6, kind: "idea", deadline: "2026-09-10" }),
+    item({ clientId: 7, kind: "idea", deadline: "2026-09-14" }),
+    item({ clientId: 8, kind: "idea", deadline: "2026-09-20" }),
+    item({ clientId: 8, kind: "idea", deadline: null }),
   ],
   repos: [],
   pulls: [],
@@ -89,6 +96,22 @@ describe("clientSignals", () => {
   it("goes amber, not green, for a check-in that is due", () => {
     // A check-in today is owed, and owed outranks today.
     expect(byName.Checkin.tone).toBe("amber");
+  });
+
+  it("goes red for an idea past the date it was given, as for a late todo", () => {
+    expect(byName.LateIdea.tone).toBe("red");
+    expect(byName.LateIdea.badge).toBe(byName.Late.badge);
+    expect(byName.LateIdea.late).toBe(1);
+  });
+
+  it("goes green for an idea dated today", () => {
+    expect(byName.IdeaToday.tone).toBe("green");
+    expect(byName.IdeaToday.today).toBe(1);
+  });
+
+  it("stays grey for an idea dated ahead, and for one with no date", () => {
+    expect(byName.IdeaAhead.tone).toBe("grey");
+    expect([byName.IdeaAhead.late, byName.IdeaAhead.today]).toEqual([0, 0]);
   });
 
   it("stays grey when nothing is today, closed items included", () => {

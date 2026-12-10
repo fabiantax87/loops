@@ -14,7 +14,7 @@ import {
   weekdays,
 } from "../lib/time";
 import { type Booking, type DayCapacity, bookingsOn, dayCapacity } from "./capacity";
-import { attribution, openItems, type Snapshot } from "./snapshot";
+import { attribution, isDated, openItems, type Snapshot } from "./snapshot";
 import type { Item } from "./types";
 import { countOf } from "./words";
 
@@ -138,6 +138,11 @@ export interface CalendarSources {
   bookings: Booking[];
   /** False while Productive is disconnected: bookings are missing, not absent. */
   bookingsSynced: boolean;
+  /**
+   * The last sync failed (server error, no network). The bookings last
+   * fetched are still shown, and the calendar says they could not be updated.
+   */
+  bookingsStale?: boolean;
 }
 
 export type CalendarModel = CalendarHeader &
@@ -155,6 +160,8 @@ export type CalendarModel = CalendarHeader &
         view: "week";
         anchor: Day;
         days: WeekDayModel[];
+        /** Said once for the week rather than under each of its five days. */
+        bookingsStale: boolean;
         startHour: number;
         endHour: number;
       }
@@ -170,7 +177,8 @@ export function taskMinutes(item: Item): number {
 /* ---- What belongs to a day --------------------------------------------- */
 
 /**
- * The items a day carries. Every open item shows on its own day — late when
+ * The items a day carries: todos and dated ideas on their deadline, waiting-ons
+ * on their check-in. Every open item shows on its own day — late when
  * that day has passed. The day view additionally collects everything overdue
  * onto today (`collectOverdue`), because today is where the chasing happens;
  * the week and month keep each item on its own day so nothing counts twice.
@@ -184,8 +192,11 @@ export function tasksForDay(
   const now = today(clock);
   const entries: TaskEntry[] = [];
   for (const item of openItems(snapshot)) {
-    const owed =
-      item.kind === "todo" ? item.deadline : item.kind === "waiting" ? item.checkinOn : null;
+    const owed = isDated(item)
+      ? item.deadline
+      : item.kind === "waiting"
+        ? item.checkinOn
+        : null;
     if (owed === null) continue;
     const late = owed < now;
     const shownHere = owed === day || (options.collectOverdue === true && day === now && late);
@@ -226,11 +237,20 @@ function meetingOnDay(meeting: Meeting, day: Day): "allDay" | "timed" | null {
       ? "allDay"
       : null;
   }
-  if (meeting.start === null || meeting.end === null) return null;
+  if (meeting.start === null) return null;
   const start = new Date(meeting.start);
-  const end = new Date(meeting.end);
+  // No end (an older cached row) or an end at the start: a moment, on the
+  // day it falls in.
+  const end = new Date(meeting.end ?? meeting.start);
+  if (end <= start) return start >= dayStart(day) && start < dayEnd(day) ? "timed" : null;
   return start < dayEnd(day) && end > dayStart(day) ? "timed" : null;
 }
+
+/**
+ * A meeting with no length still needs a block someone can see and click, so
+ * it takes the smallest step the grid knows.
+ */
+export const MIN_MEETING_MINUTES = 15;
 
 function clipMinutes(instant: Instant, day: Day, edge: "start" | "end"): number {
   if (instantToDay(instant) !== day) return edge === "start" ? 0 : 24 * 60;
@@ -273,11 +293,17 @@ export function entriesForDay(
     const on = meetingOnDay(meeting, day);
     if (on === "allDay") allDayMeetings.push(meeting);
     if (on !== "timed") continue;
+    const start = meeting.start as Instant;
+    const end = meeting.end ?? start;
+    const moment = new Date(end) <= new Date(start);
+    const startMinutes = clipMinutes(start, day, "start");
     blocks.push({
       key: `meeting-${meeting.calendarId}-${meeting.id}`,
-      startMinutes: clipMinutes(meeting.start as Instant, day, "start"),
-      endMinutes: clipMinutes(meeting.end as Instant, day, "end"),
-      timeLabel: `${hhmm(meeting.start as Instant)} – ${hhmm(meeting.end as Instant)}`,
+      startMinutes,
+      endMinutes: moment
+        ? Math.min(24 * 60, startMinutes + MIN_MEETING_MINUTES)
+        : clipMinutes(end, day, "end"),
+      timeLabel: moment ? hhmm(start) : `${hhmm(start)} – ${hhmm(end)}`,
       lane: 0,
       lanes: 1,
       content: { type: "meeting", meeting },
@@ -486,11 +512,12 @@ export function buildCalendar(
   anchor: Day,
 ): CalendarModel {
   const { meetings, bookings, bookingsSynced } = sources;
+  const bookingsStale = bookingsSynced && sources.bookingsStale === true;
   const now = today(clock);
 
   if (view === "day") {
     const entries = entriesForDay(snapshot, meetings, clock, anchor, { collectOverdue: true });
-    const capacity = dayCapacity(entries, bookings, { bookingsSynced });
+    const capacity = dayCapacity(entries, bookings, { bookingsSynced, bookingsStale });
     const { startHour, endHour } = hourRange([entries.blocks], DAY_HOURS);
     return {
       view,
@@ -513,7 +540,7 @@ export function buildCalendar(
         entries,
         pill: weekPill(entries),
         nowMinutes: nowLineMinutes(clock, day),
-        capacity: dayCapacity(entries, bookings, { bookingsSynced }),
+        capacity: dayCapacity(entries, bookings, { bookingsSynced, bookingsStale }),
       };
     });
     const { startHour, endHour } = hourRange(
@@ -525,6 +552,7 @@ export function buildCalendar(
       anchor,
       rangeLabel: weekLabel(anchor),
       days,
+      bookingsStale,
       startHour,
       endHour,
     };
@@ -537,7 +565,7 @@ export function buildCalendar(
       const tasks = tasksOf(entries);
       const late = tasks.filter((t) => t.late).length;
       const dow = dayStart(day).getDay();
-      const capacity = dayCapacity(entries, bookings, { bookingsSynced });
+      const capacity = dayCapacity(entries, bookings, { bookingsSynced, bookingsStale });
       return {
         day,
         inMonth: day.slice(0, 7) === inMonth,

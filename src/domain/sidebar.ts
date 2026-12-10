@@ -1,6 +1,6 @@
 import type { Clock } from "../lib/clock";
 import { today } from "../lib/time";
-import type { Snapshot } from "./snapshot";
+import { isDueToday, isLate, type Snapshot } from "./snapshot";
 import type { Tone } from "./today";
 import type { Client } from "./types";
 import { countOf } from "./words";
@@ -16,7 +16,8 @@ export interface ClientSignal {
   owed: number;
   /**
    * Open todos due today — a picked-up idea has no date and is today's by
-   * definition — and check-ins falling today. The green dot.
+   * definition — ideas dated today, and check-ins falling today. The green
+   * dot.
    */
   today: number;
   /** The one word the sidebar shows, or null when the client is fine. */
@@ -34,15 +35,13 @@ export function clientSignals(snapshot: Snapshot, clock: Clock): ClientSignal[] 
       const open = snapshot.items.filter(
         (i) => i.clientId === client.id && i.status === "open",
       );
-      const late = open.filter(
-        (i) => i.kind === "todo" && i.deadline !== null && i.deadline < now,
-      ).length;
+      const late = open.filter((i) => isLate(i, now)).length;
       const owed = open.filter(
         (i) => i.kind === "waiting" && i.checkinOn !== null && i.checkinOn <= now,
       ).length;
       const todayCount = open.filter(
         (i) =>
-          (i.kind === "todo" && (i.deadline === now || i.deadline === null)) ||
+          isDueToday(i, now) ||
           (i.kind === "waiting" && i.checkinOn === now),
       ).length;
 

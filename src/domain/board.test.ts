@@ -183,3 +183,72 @@ describe("their move", () => {
     expect(after.checkinTime).toBeNull();
   });
 });
+
+describe("an idea given a date, on the board", () => {
+  async function datedIdea(title: string, deadline: string): Promise<number> {
+    const id = await add("idea", title, { clientId: eastmoor });
+    await items.reschedule(db, clock, id, deadline);
+    return id;
+  }
+  const cardOf = (model: BoardModel, title: string) =>
+    model.columns.flatMap((c) => c.cards).find((c) => c.item.title === title)!;
+
+  it("stays in the Ideas column, red and first when its date has passed", async () => {
+    await add("idea", "Old thought", { clientId: eastmoor });
+    await datedIdea("Late idea", addDays(today(clock), -2));
+    await add("todo", "Late todo", { clientId: eastmoor, deadline: addDays(today(clock), -2) });
+
+    const model = await board();
+    expect(titles(model, "idea")).toEqual(["Late idea", "Old thought"]);
+    expect(titles(model, "todo")).toEqual(["Late todo"]);
+    const [idea, todo] = [cardOf(model, "Late idea"), cardOf(model, "Late todo")];
+    expect(idea.critical).toBe(true);
+    // The same fact and the same red a todo with that date gets.
+    expect(idea.fact).toEqual(todo.fact);
+    expect(idea.fact).toEqual({ text: "2 days past", tone: "red" });
+  });
+
+  it("says its day in grey before it is late, and is not critical", async () => {
+    await datedIdea("Today's idea", today(clock));
+    await datedIdea("Later idea", addDays(today(clock), 4));
+
+    const model = await board();
+    expect(cardOf(model, "Today's idea")).toMatchObject({
+      critical: false,
+      fact: { text: "today", tone: "grey" },
+    });
+    expect(cardOf(model, "Later idea")).toMatchObject({ critical: false, fact: { tone: "grey" } });
+    expect(cardOf(model, "Later idea").fact?.text).not.toContain("noted");
+  });
+
+  it("says when it was noted, as before, without a date", async () => {
+    await add("idea", "Someday", { clientId: eastmoor });
+    expect(cardOf(await board(), "Someday")).toMatchObject({
+      critical: false,
+      fact: { text: "noted 3 September", tone: "grey" },
+    });
+  });
+
+  it("keeps its date carried to Ideas and back to Todos", async () => {
+    const id = await add("todo", "Slipped", {
+      clientId: eastmoor,
+      deadline: addDays(today(clock), -2),
+      deadlineTime: "10:00",
+    });
+
+    await items.demote(db, clock, id);
+    let model = await board();
+    expect(titles(model, "idea")).toEqual(["Slipped"]);
+    expect(cardOf(model, "Slipped")).toMatchObject({
+      critical: true,
+      fact: { text: "2 days past", tone: "red" },
+    });
+
+    expect(boardMove(await item(id), "todo")).toEqual({ write: "promote", asks: null });
+    await items.promote(db, clock, id);
+    model = await board();
+    expect(titles(model, "todo")).toEqual(["Slipped"]);
+    const back = await item(id);
+    expect([back.deadline, back.deadlineTime]).toEqual([addDays(today(clock), -2), "10:00"]);
+  });
+});

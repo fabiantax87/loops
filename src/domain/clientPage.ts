@@ -3,6 +3,8 @@ import { type Day, daysBetween, instantToDay, today } from "../lib/time";
 import {
   contactById,
   contactsOf,
+  isDated,
+  isLate,
   projectById,
   projectsOf,
   type Snapshot,
@@ -23,7 +25,7 @@ export interface ClientItemRow {
   /** Context without the client's own name — the page already says it. */
   where: string;
   fact: TimeFact | null;
-  /** A todo past its deadline renders as the critical card. */
+  /** Past its deadline (a todo, or an idea given a date): the critical card. */
   critical: boolean;
   chaseDue: boolean;
 }
@@ -58,10 +60,12 @@ export interface ClientPageModel {
 /**
  * The one fact about time an open item carries on a list of everything —
  * the client page and the board both read it here, so they cannot disagree.
- * Red is a todo past its deadline; amber is a check-in that has arrived.
+ * Red is an item past its deadline; amber is a check-in that has arrived. An
+ * idea given a date reads exactly as a todo with that date does; without one
+ * it says when it was noted.
  */
 export function itemFact(item: Item, now: Day, chaseDue: boolean): TimeFact | null {
-  if (item.kind === "todo") {
+  if (item.kind === "todo" || isDated(item)) {
     if (item.deadline === null) return { text: "picked up", tone: "grey" };
     if (item.deadline < now) {
       return { text: `${countOf(daysBetween(item.deadline, now), "day")} past`, tone: "red" };
@@ -96,15 +100,11 @@ export function buildClientPage(
   );
   const chases = new Set(chaseDue(snapshot, clock).map((r) => r.item.id));
 
-  const late = open.filter(
-    (i) => i.kind === "todo" && i.deadline !== null && i.deadline < now,
-  );
+  const late = open.filter((i) => isLate(i, now));
 
   const projects: ProjectLine[] = projectsOf(snapshot, clientId).map((project) => {
     const inProject = open.filter((i) => i.projectId === project.id);
-    const tone: Tone = inProject.some(
-      (i) => i.kind === "todo" && i.deadline !== null && i.deadline < now,
-    )
+    const tone: Tone = inProject.some((i) => isLate(i, now))
       ? "red"
       : inProject.some((i) => chases.has(i.id))
         ? "amber"
@@ -113,7 +113,7 @@ export function buildClientPage(
   });
 
   const row = (item: Item): ClientItemRow => {
-    const critical = item.kind === "todo" && item.deadline !== null && item.deadline < now;
+    const critical = isLate(item, now);
     const due = chases.has(item.id);
     const fact = itemFact(item, now, due);
     const notes: string[] = [];
@@ -153,13 +153,16 @@ export function buildClientPage(
     .filter((i) => i.kind === "waiting")
     .map(row)
     .sort((a, b) => Number(b.chaseDue) - Number(a.chaseDue));
+  // A late idea is as hard to miss here as a late todo is on its tab.
   const ideas = open
     .filter((i) => i.kind === "idea")
     .map(row)
-    .sort((a, b) =>
-      (a.item.ideaSince ?? a.item.createdAt).localeCompare(
-        b.item.ideaSince ?? b.item.createdAt,
-      ),
+    .sort(
+      (a, b) =>
+        Number(b.critical) - Number(a.critical) ||
+        (a.item.ideaSince ?? a.item.createdAt).localeCompare(
+          b.item.ideaSince ?? b.item.createdAt,
+        ),
     );
 
   // A pull request's row goes red exactly when the todo it made has: red still

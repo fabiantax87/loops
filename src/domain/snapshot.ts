@@ -76,6 +76,26 @@ export function openItems(snapshot: Snapshot): Item[] {
   return snapshot.items.filter((i) => i.status === "open");
 }
 
+/**
+ * An item with a day it is owed: a todo with its deadline, or an idea that
+ * was given a date. The two are as pressing as each other — late, due today,
+ * on the calendar, in the reminders — and differ only in where they are filed.
+ * A waiting-on is never dated in this sense; its day is a check-in.
+ */
+export function isDated(item: Item): item is Item & { deadline: Day } {
+  return (item.kind === "todo" || item.kind === "idea") && item.deadline !== null;
+}
+
+/** Past the day it was owed: the one thing that is red. */
+export function isLate(item: Item, now: Day): boolean {
+  return isDated(item) && item.deadline < now;
+}
+
+/** Owed today. A todo picked up from an idea has no date and is today's too. */
+export function isDueToday(item: Item, now: Day): boolean {
+  return isDated(item) ? item.deadline === now : item.kind === "todo";
+}
+
 /** "Eastmoor · Ember · Sanne de Vries" — the context line every row carries. */
 export function attribution(
   snapshot: Snapshot,

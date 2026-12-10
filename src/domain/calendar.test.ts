@@ -136,6 +136,69 @@ describe("tasksForDay", () => {
   });
 });
 
+describe("an idea given a date, on the calendar", () => {
+  const snapshot = mkSnapshot([
+    mkItem({ kind: "idea", title: "Timed idea", deadline: "2026-09-16", deadlineTime: "13:00", durationMinutes: 45 }),
+    mkItem({ kind: "idea", title: "All-day idea", deadline: "2026-09-16" }),
+    mkItem({ kind: "idea", title: "Late idea", deadline: "2026-09-11" }),
+    mkItem({ kind: "idea", title: "Undated idea", ideaSince: "2026-09-01" }),
+  ]);
+  const titlesOn = (day: string, options = {}) =>
+    tasksForDay(snapshot, clock, day, options).map((e) => e.item.title);
+
+  it("shows on its day as a task, like a todo, and nowhere without a date", () => {
+    const entries = tasksForDay(snapshot, clock, "2026-09-16");
+    expect(entries.map((e) => [e.item.title, e.kind, e.late])).toEqual([
+      ["Timed idea", "task", false],
+      ["All-day idea", "task", false],
+    ]);
+    for (const day of ["2026-09-11", "2026-09-14", "2026-09-15", "2026-09-16", "2026-09-17"]) {
+      expect(titlesOn(day, { collectOverdue: true })).not.toContain("Undated idea");
+    }
+  });
+
+  it("is on the hour grid at its time, for as long as it takes", () => {
+    const entries = entriesForDay(snapshot, [], clock, "2026-09-16");
+    expect(entries.blocks.map((b) => [b.timeLabel, b.endMinutes - b.startMinutes])).toEqual([
+      ["13:00 – 13:45", 45],
+    ]);
+    expect(entries.untimedTasks.map((t) => t.item.title)).toEqual(["All-day idea"]);
+  });
+
+  it("is late on its own day, and collected onto today in the day view", () => {
+    expect(tasksForDay(snapshot, clock, "2026-09-11").map((e) => [e.item.title, e.late])).toEqual([
+      ["Late idea", true],
+    ]);
+    expect(titlesOn("2026-09-14")).toEqual([]);
+    expect(titlesOn("2026-09-14", { collectOverdue: true })).toEqual(["Late idea"]);
+  });
+
+  it("is in the week and the month where a todo would be", () => {
+    const sources = { meetings: [], bookings: [], bookingsSynced: true };
+    const week = buildCalendar(snapshot, sources, clock, "week", "2026-09-16");
+    if (week.view !== "week") throw new Error("expected week");
+    const wednesday = week.days.find((d) => d.day === "2026-09-16")!;
+    expect(wednesday.entries.blocks).toHaveLength(1);
+    expect(wednesday.pill).toMatchObject({ kind: "single", title: "All-day idea" });
+
+    const month = buildCalendar(snapshot, sources, clock, "month", "2026-09-16");
+    if (month.view !== "month") throw new Error("expected month");
+    const cell = (day: string) => month.weeks.flat().find((c) => c.day === day)!;
+    expect([cell("2026-09-16").taskCount, cell("2026-09-16").lateCount]).toEqual([2, 0]);
+    // A late one counts as late, not as a task, the way a late todo does.
+    expect([cell("2026-09-11").taskCount, cell("2026-09-11").lateCount]).toEqual([0, 1]);
+    expect(cell("2026-09-15").taskCount).toBe(0);
+  });
+
+  it("moves to the day and time it is dragged to, by the same write a todo gets", () => {
+    const task = tasksForDay(snapshot, clock, "2026-09-16")[0];
+    expect(task.item.kind).toBe("idea");
+    expect(
+      rescheduleWrite(task, { startMinutes: 9 * 60, endMinutes: 9 * 60 + 45 }, "move"),
+    ).toEqual({ time: "09:00", durationMinutes: 45 });
+  });
+});
+
 describe("entriesForDay", () => {
   it("splits timed tasks onto the grid and leaves the rest in the pill", () => {
     const snapshot = mkSnapshot([
@@ -205,6 +268,51 @@ function bareBlock(start: number, end: number): Block {
     content: { type: "meeting", meeting: mkMeeting({}) },
   };
 }
+
+describe("a meeting with no length", () => {
+  const snapshot = mkSnapshot([]);
+  const at = new Date(2026, 8, 14, 13, 0).toISOString();
+  const blocksOn = (meeting: Meeting, day: string) =>
+    entriesForDay(snapshot, [meeting], clock, day).blocks;
+
+  it("is placed, with the smallest block the grid gives and its one time as the label", () => {
+    const [block] = blocksOn(mkMeeting({ title: "Reminder", start: at, end: at }), "2026-09-14");
+    expect([block.startMinutes, block.endMinutes]).toEqual([13 * 60, 13 * 60 + 15]);
+    expect(block.timeLabel).toBe("13:00");
+    expect(block.content).toMatchObject({ type: "meeting", meeting: { title: "Reminder" } });
+  });
+
+  it("is placed the same when an older cached row has no end at all", () => {
+    const [block] = blocksOn(mkMeeting({ start: at, end: null }), "2026-09-14");
+    expect([block.startMinutes, block.endMinutes, block.timeLabel]).toEqual([780, 795, "13:00"]);
+  });
+
+  it("is on its own day only, midnight included", () => {
+    const midnight = new Date(2026, 8, 14, 0, 0).toISOString();
+    const meeting = mkMeeting({ start: midnight, end: midnight });
+    expect(blocksOn(meeting, "2026-09-13")).toEqual([]);
+    expect(blocksOn(meeting, "2026-09-15")).toEqual([]);
+    expect(blocksOn(meeting, "2026-09-14").map((b) => [b.startMinutes, b.endMinutes])).toEqual([
+      [0, 15],
+    ]);
+  });
+
+  it("does not run past midnight at the end of the day", () => {
+    const late = new Date(2026, 8, 14, 23, 55).toISOString();
+    const [block] = blocksOn(mkMeeting({ start: late, end: late }), "2026-09-14");
+    expect([block.startMinutes, block.endMinutes]).toEqual([23 * 60 + 55, 24 * 60]);
+  });
+
+  it("shares the width with a meeting it overlaps", () => {
+    const blocks = entriesForDay(
+      snapshot,
+      [mkMeeting({ start: at, end: at }), timedMeeting("2026-09-14", 12.5, 14)],
+      clock,
+      "2026-09-14",
+    ).blocks;
+    expect(blocks.map((b) => b.lanes)).toEqual([2, 2]);
+  });
+});
 
 describe("layoutBlocks", () => {
   it("gives non-overlapping blocks the full width", () => {
