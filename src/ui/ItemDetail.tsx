@@ -12,7 +12,7 @@ import { Sheet } from "./Sheet";
 /* An item of any kind, read first. A card on the board has no room for verbs,
    so clicking it opens this sheet, which carries the ones its row would: done
    and reschedule for a todo, chase and they replied for a waiting-on, do it
-   today for an idea. The calendar's TaskDetail is the same idea with a length
+   today and an optional date for an idea. The calendar's TaskDetail is the same idea with a length
    and a moment attached. */
 
 const KIND: Record<Item["kind"], string> = {
@@ -116,13 +116,26 @@ export function ItemDetail({
           </>
         )}
         {item.kind === "idea" && (
-          <button
-            type="button"
-            onClick={() => write((db, c) => items.promote(db, c, item.id))}
-            className="rounded-[7px] bg-green px-3.5 py-[7px] text-[13px] text-ink transition-colors hover:bg-green-hover"
-          >
-            Do it today
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => write((db, c) => items.promote(db, c, item.id))}
+              className="rounded-[7px] bg-green px-3.5 py-[7px] text-[13px] text-ink transition-colors hover:bg-green-hover"
+            >
+              Do it today
+            </button>
+            <div className="relative">
+              <InlineVerb onClick={() => setRescheduling(true)}>
+                {item.deadline === null ? "Give it a date" : "Reschedule"}
+              </InlineVerb>
+              <ReschedulePopover
+                item={item}
+                open={rescheduling}
+                onClose={() => setRescheduling(false)}
+                afterAct={onClose}
+              />
+            </div>
+          </>
         )}
         <InlineVerb onClick={() => setEditing(true)}>Edit</InlineVerb>
         <InlineVerb onClick={() => setMoving(true)}>Move</InlineVerb>

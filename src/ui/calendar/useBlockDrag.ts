@@ -50,6 +50,7 @@ interface Gesture {
   block: Block;
   mode: DragMode;
   pointerId: number;
+  startX: number;
   startY: number;
   startScrollTop: number;
   scroller: Element | null;
@@ -107,7 +108,12 @@ export function useBlockDrag(options: {
 
     const scrolled = (held.scroller?.scrollTop ?? 0) - held.startScrollTop;
     const movedPx = at.y - held.startY + scrolled;
-    const lifted = held.lifted || Math.abs(movedPx) > LIFT_PX;
+    // Carrying a task to another day can be dead level, so where there is
+    // another day to go to, sideways travel lifts it too. Resizing, and the
+    // day view with its single column, stay vertical only.
+    const sideways =
+      opts.current.crossDay && held.mode === "move" && Math.abs(at.x - held.startX) > LIFT_PX;
+    const lifted = held.lifted || Math.abs(movedPx) > LIFT_PX || sideways;
     const deltaMinutes = (movedPx / opts.current.pxPerHour) * 60;
 
     let day = held.day;
@@ -200,6 +206,7 @@ export function useBlockDrag(options: {
       block,
       mode,
       pointerId: event.pointerId,
+      startX: event.clientX,
       startY: event.clientY,
       startScrollTop: scroller?.scrollTop ?? 0,
       scroller,

@@ -9,7 +9,7 @@ import {
   buildCalendar,
   rescheduleWrite,
 } from "../../domain/calendar";
-import { showsStrip } from "../../domain/capacity";
+import { BOOKINGS_STALE, showsStrip } from "../../domain/capacity";
 import { useClock } from "../../lib/ClockContext";
 import { type Day, addDays, addMonths, today } from "../../lib/time";
 import { useCalendar } from "../../state/calendarSync";
@@ -69,20 +69,35 @@ export function CalendarScreen() {
 
   const connection = useCalendar(anchor);
   const productive = useProductive(anchor);
-  // Bookings only count while Productive is actually syncing; a dropped
-  // connection hides them rather than letting them go stale.
+  // Bookings only count while Productive is connected; a dropped connection
+  // hides them. A sync that failed keeps them, and the model says so.
   const bookingsSynced = !productive.available || productive.phase !== "disconnected";
+  const bookingsStale = productive.stale;
   // Rebuilt on every pointermove otherwise — five days of blocks, re-sorted.
   const model = useMemo(
     () =>
       buildCalendar(
         snapshot,
-        { meetings: connection.meetings, bookings: productive.bookings, bookingsSynced },
+        {
+          meetings: connection.meetings,
+          bookings: productive.bookings,
+          bookingsSynced,
+          bookingsStale,
+        },
         clock,
         view,
         anchor,
       ),
-    [snapshot, connection.meetings, productive.bookings, bookingsSynced, clock, view, anchor],
+    [
+      snapshot,
+      connection.meetings,
+      productive.bookings,
+      bookingsSynced,
+      bookingsStale,
+      clock,
+      view,
+      anchor,
+    ],
   );
 
   const hours = model.view === "month" ? null : model;
@@ -241,6 +256,9 @@ export function CalendarScreen() {
         </div>
       )}
 
+      {model.view === "week" && model.bookingsStale && (
+        <span className="fact -mb-4 text-[11px] text-amber">{BOOKINGS_STALE}</span>
+      )}
       {model.view === "week" && (
         <WeekView
           days={model.days}

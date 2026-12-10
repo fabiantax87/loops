@@ -11,7 +11,9 @@ import { Select } from "../primitives";
 
 /* The calendar's task editor: everything about the item's place in the day —
    title, notes, the day itself, a moment, and how long it takes. Meetings get
-   none of this; they are edited in Google or not at all. */
+   none of this; they are edited in Google or not at all. An idea is only
+   here because it was given a date, and that date is optional: it alone can
+   have it taken off again. */
 
 type Unit = "min" | "h";
 
@@ -193,6 +195,15 @@ export function TaskEditor({ task, onClose }: { task: TaskEntry; onClose: () => 
         >
           Save
         </button>
+        {item.kind === "idea" && (
+          <button
+            type="button"
+            onClick={() => void act((db, c) => items.clearDate(db, c, item.id)).then(onClose)}
+            className="rounded-[7px] px-[11px] py-1.5 text-[13px] text-sleeping transition-colors hover:bg-[#212624] hover:text-soft"
+          >
+            No date
+          </button>
+        )}
         <span className="fact text-[11px] text-faint">⌘⏎ save · esc dismiss</span>
       </div>
     </Sheet>

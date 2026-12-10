@@ -9,7 +9,14 @@ import {
 } from "../db/repo";
 import { buildClientPage, shortProjectName } from "../domain/clientPage";
 import { parseRepos } from "../domain/repos";
-import { clientById, projectById, projectOfRepo, projectsOf, reposOf } from "../domain/snapshot";
+import {
+  clientById,
+  contactsOf,
+  projectById,
+  projectOfRepo,
+  projectsOf,
+  reposOf,
+} from "../domain/snapshot";
 import type { Client, Contact, ItemKind, Project } from "../domain/types";
 import type { Tone } from "../domain/today";
 import { useClock } from "../lib/ClockContext";
@@ -92,7 +99,12 @@ export function ClientScreen({
       count: model.waiting.length,
       tone: model.waiting.some((r) => r.chaseDue) ? "amber" : "grey",
     },
-    { id: "idea", label: "Ideas", count: model.ideas.length, tone: "grey" },
+    {
+      id: "idea",
+      label: "Ideas",
+      count: model.ideas.length,
+      tone: model.ideas.some((r) => r.critical) ? "red" : "grey",
+    },
   ];
   // Pull requests only get a tab once this client has a repository to watch.
   if (pullCount > 0 || snapshot.repos.some((r) => projectIds.has(r.projectId))) {
@@ -312,15 +324,25 @@ export function ClientScreen({
             ))}
 
           {tab === "idea" &&
-            model.ideas.map((row, index) => (
-              <IdeaRow
-                key={row.item.id}
-                item={row.item}
-                where={row.where}
-                wasInProgress={row.item.startedOn !== null}
-                last={index === model.ideas.length - 1}
-              />
-            ))}
+            model.ideas.map((row, index) =>
+              row.critical ? (
+                <CriticalRow
+                  key={row.item.id}
+                  item={row.item}
+                  where={row.where}
+                  fact={row.fact ?? { text: "", tone: "red" }}
+                />
+              ) : (
+                <IdeaRow
+                  key={row.item.id}
+                  item={row.item}
+                  where={row.where}
+                  fact={row.fact}
+                  wasInProgress={row.item.startedOn !== null}
+                  last={index === model.ideas.length - 1}
+                />
+              ),
+            )}
 
           {tab === "pulls" &&
             model.pulls.map((group, groupIndex) => (
@@ -600,6 +622,8 @@ function ClientSheet({ client, onClose }: { client: Client; onClose: () => void 
 /**
  * Name, and one line saying which project and what they do. With a contact
  * given it edits that one in place — misspellings shouldn't be permanent.
+ * Names are unique per client (the database says so, case-blind), and the
+ * sheet says it first; a contact keeping their own name is not in the way.
  */
 function ContactSheet({
   clientId,
@@ -619,7 +643,10 @@ function ContactSheet({
   const [projectId, setProjectId] = useState<number | null>(contact?.projectId ?? null);
   const address = email.trim();
   const emailUsable = address === "" || EMAIL.test(address);
-  const usable = name.trim() !== "" && emailUsable;
+  const taken = contactsOf(snapshot, clientId).some(
+    (c) => c.id !== contact?.id && c.name.toLowerCase() === name.trim().toLowerCase(),
+  );
+  const usable = name.trim() !== "" && !taken && emailUsable;
 
   const save = () => {
     if (!usable) return;
@@ -702,10 +729,14 @@ function ContactSheet({
         >
           {contact ? "Save" : "Add contact"}
         </button>
-        <span className={`fact text-[11px] ${emailUsable ? "text-faint" : "text-amber"}`}>
-          {emailUsable
-            ? `⏎ ${contact ? "save" : "add"} · esc dismiss`
-            : "that doesn't read as an address"}
+        <span
+          className={`fact text-[11px] ${taken || !emailUsable ? "text-amber" : "text-faint"}`}
+        >
+          {taken
+            ? "this client already has a contact by that name"
+            : emailUsable
+              ? `⏎ ${contact ? "save" : "add"} · esc dismiss`
+              : "that doesn't read as an address"}
         </span>
       </div>
     </Sheet>

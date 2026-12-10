@@ -2,6 +2,7 @@ import { Sheet } from "../Sheet";
 import type { Block, BlockContent, DayCapacity } from "../../domain/calendar";
 import { dayLabel } from "../../domain/calendar";
 import {
+  BOOKINGS_STALE,
   type Booking,
   type CapacityLine,
   DAY_CAPACITY_MINUTES,
@@ -135,6 +136,9 @@ export function CapacityStrip({
             <Swatch kind="unsynced" />
             Bookings not synced, not counted
           </span>
+        )}
+        {capacity.bookingsStale && (
+          <span className="fact flex items-center text-[11px] text-amber">{BOOKINGS_STALE}</span>
         )}
       </div>
     </div>

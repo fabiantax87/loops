@@ -17,7 +17,9 @@ import { Fact, InlineVerb, RowMenu, type MenuItem } from "./primitives";
 
 /* The rows. Every kind of item renders as a sentence with its verbs beside it:
    a todo carries its check, a waiting-on carries Chase and They replied, an
-   idea carries Do it today. The ⋯ holds only what is rare. */
+   idea carries Do it today. The ⋯ holds only what is rare. An idea given a
+   date is shown by the todo rows wherever its date puts it (Today's bands,
+   the red card), and by the idea row where it is filed. */
 
 /** The always-there done affordance — never in the menu. */
 export function CheckCircle({ onClick }: { onClick: () => void }) {
@@ -170,7 +172,8 @@ function nextMonday(now: Day): Day {
 /**
  * The way out of critical — and the only place a todo's date changes. "It's
  * done" lives here too, so the popover answers the whole question the red row
- * asks.
+ * asks. An idea is dated here as well: its date is optional, so it can also
+ * be taken off again, and it has no "turn it into an idea" to offer.
  */
 export function ReschedulePopover({
   item,
@@ -231,14 +234,27 @@ export function ReschedulePopover({
             void act((db, c) => items.close(db, c, item.id, "done")).then(afterAct);
           }}
         />
-        <PopoverOption
-          label="Turn it into an idea"
-          dim
-          onClick={() => {
-            onClose();
-            void act((db, c) => items.demote(db, c, item.id)).then(afterAct);
-          }}
-        />
+        {item.kind === "idea" ? (
+          item.deadline !== null && (
+            <PopoverOption
+              label="No date"
+              dim
+              onClick={() => {
+                onClose();
+                void act((db, c) => items.clearDate(db, c, item.id)).then(afterAct);
+              }}
+            />
+          )
+        ) : (
+          <PopoverOption
+            label="Turn it into an idea"
+            dim
+            onClick={() => {
+              onClose();
+              void act((db, c) => items.demote(db, c, item.id)).then(afterAct);
+            }}
+          />
+        )}
       </div>
     </Popover>
   );
@@ -360,8 +376,9 @@ function RowShell({ title, notes, where, onOpen, last, lead, children }: RowShel
 }
 
 /**
- * A todo before its deadline. The check is always there, never in the menu; a
- * promoted todo says where it came from and offers the way back down.
+ * A todo before its deadline, or on Today an idea dated today, which reads
+ * the same. The check is always there, never in the menu; a promoted todo
+ * says where it came from and offers the way back down.
  */
 export function TodoRow({
   item,
@@ -426,7 +443,10 @@ export function TodoRow({
   );
 }
 
-/** The critical card — a todo past its deadline, and the only red in the app. */
+/**
+ * The critical card — an item past its deadline (a todo, or an idea given a
+ * date), and the only red in the app.
+ */
 export function CriticalRow({
   item,
   where,
@@ -472,10 +492,14 @@ export function CriticalRow({
             label: "It's done",
             onSelect: () => act((db, c) => items.close(db, c, item.id, "done")),
           },
-          {
-            label: "Turn it into an idea",
-            onSelect: () => act((db, c) => items.demote(db, c, item.id)),
-          },
+          ...(item.kind === "idea"
+            ? []
+            : [
+                {
+                  label: "Turn it into an idea",
+                  onSelect: () => act((db, c) => items.demote(db, c, item.id)),
+                },
+              ]),
           {
             label: "Drop it — not happening",
             terminal: true,
@@ -557,25 +581,34 @@ export function WaitingRow({
   );
 }
 
-/** An idea, surfaced or listed: pick it up, or let it go for good. */
+/**
+ * An idea, surfaced or listed: pick it up, or let it go for good. One that
+ * was given a date says so, the way a todo would, and its ⋯ can change the
+ * date or take it off.
+ */
 export function IdeaRow({
   item,
   where,
+  fact,
   wasInProgress,
   last,
   onOpen,
 }: {
   item: Item;
   where: string;
+  /** Shown only for an idea with a date; "noted …" is already in `where`. */
+  fact?: TimeFact | null;
   wasInProgress: boolean;
   last?: boolean;
   onOpen?: () => void;
 }) {
   const { act } = useStore();
+  const [rescheduling, setRescheduling] = useState(false);
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
   return (
     <RowShell title={item.title} notes={item.notes} where={where} last={last} onOpen={onOpen}>
+      {item.deadline !== null && fact && <Fact tone={fact.tone}>{fact.text}</Fact>}
       {wasInProgress && <WasInProgressBadge />}
       <button
         type="button"
@@ -591,12 +624,23 @@ export function IdeaRow({
       >
         Not relevant
       </button>
-      <RowMenu
-        items={[
-          { label: "Edit…", onSelect: () => setEditing(true) },
-          { label: "Move…", onSelect: () => setMoving(true) },
-        ]}
-      />
+      <div className="relative">
+        <RowMenu
+          items={[
+            { label: "Edit…", onSelect: () => setEditing(true) },
+            { label: "Move…", onSelect: () => setMoving(true) },
+            {
+              label: item.deadline === null ? "Give it a date…" : "Reschedule…",
+              onSelect: () => setRescheduling(true),
+            },
+          ]}
+        />
+        <ReschedulePopover
+          item={item}
+          open={rescheduling}
+          onClose={() => setRescheduling(false)}
+        />
+      </div>
       {editing && <EditItemSheet item={item} onClose={() => setEditing(false)} />}
       {moving && <MoveItemSheet item={item} onClose={() => setMoving(false)} />}
     </RowShell>
@@ -615,10 +659,15 @@ function todoMenu(
       label: item.deadline === null ? "Give it a deadline…" : "Reschedule…",
       onSelect: open.reschedule,
     },
-    {
-      label: "Turn it into an idea",
-      onSelect: () => act((db, c) => items.demote(db, c, item.id)),
-    },
+    // An idea dated today sits in this row too, and is one already.
+    ...(item.kind === "idea"
+      ? []
+      : [
+          {
+            label: "Turn it into an idea",
+            onSelect: () => act((db, c) => items.demote(db, c, item.id)),
+          },
+        ]),
     {
       label: "Drop it — not happening",
       terminal: true,
